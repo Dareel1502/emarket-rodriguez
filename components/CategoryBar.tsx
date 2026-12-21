@@ -7,30 +7,46 @@ import {
   View,
 } from "react-native";
 import { CATEGORIES } from "../types";
+import { COLORS, RADII } from "./theme";
 
 type CategoryBarProps = {
   selected: string;
   onSelect: (category: string) => void;
 };
 
+const CATEGORY_ICONS: Record<string, string> = {
+  All: "✦",
+  Meat: "🥩",
+  Seafood: "🐟",
+  Vegetables: "🥬",
+  Spices: "🌶",
+  "Dry Goods": "🌾",
+};
+
 export function CategoryBar({ selected, onSelect }: CategoryBarProps) {
   return (
-    <View>
+    <View style={styles.wrapper}>
+      <Text style={styles.heading}>Browse categories</Text>
+
       <ScrollView
         horizontal
         showsHorizontalScrollIndicator={false}
         contentContainerStyle={styles.container}
       >
-        {CATEGORIES.map((cat) => {
-          const active = selected === cat;
+        {CATEGORIES.map((category) => {
+          const active = selected === category;
+
           return (
             <TouchableOpacity
-              key={cat}
+              key={category}
               style={[styles.chip, active && styles.chipActive]}
-              onPress={() => onSelect(cat)}
+              onPress={() => onSelect(category)}
+              activeOpacity={0.75}
             >
+              <Text style={styles.icon}>{CATEGORY_ICONS[category]}</Text>
+
               <Text style={[styles.text, active && styles.textActive]}>
-                {cat}
+                {category}
               </Text>
             </TouchableOpacity>
           );
@@ -41,15 +57,46 @@ export function CategoryBar({ selected, onSelect }: CategoryBarProps) {
 }
 
 const styles = StyleSheet.create({
-  container: { paddingHorizontal: 16, paddingVertical: 12 },
-  chip: {
-    paddingHorizontal: 14,
-    paddingVertical: 8,
-    borderRadius: 20,
-    backgroundColor: "#e2e8f0",
-    marginRight: 8,
+  wrapper: {
+    paddingTop: 12,
+    backgroundColor: COLORS.background,
   },
-  chipActive: { backgroundColor: "#16a34a" },
-  text: { color: "#334155", fontWeight: "500", fontSize: 13 },
-  textActive: { color: "#ffffff" },
+  heading: {
+    paddingHorizontal: 16,
+    marginBottom: 9,
+    fontSize: 13,
+    fontWeight: "800",
+    color: COLORS.text,
+  },
+  container: {
+    paddingHorizontal: 16,
+    paddingBottom: 12,
+    gap: 8,
+  },
+  chip: {
+    minHeight: 42,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    paddingHorizontal: 13,
+    borderRadius: RADII.pill,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    backgroundColor: COLORS.surface,
+  },
+  chipActive: {
+    backgroundColor: COLORS.primary,
+    borderColor: COLORS.primary,
+  },
+  icon: {
+    fontSize: 13,
+  },
+  text: {
+    color: COLORS.textSecondary,
+    fontWeight: "700",
+    fontSize: 12,
+  },
+  textActive: {
+    color: COLORS.white,
+  },
 });

@@ -3,7 +3,9 @@ import {
   ActivityIndicator,
   Alert,
   Image,
+  KeyboardAvoidingView,
   Modal,
+  Platform,
   ScrollView,
   StyleSheet,
   Text,
@@ -14,6 +16,7 @@ import {
 import * as ImagePicker from "expo-image-picker";
 import { createSellerProduct } from "../services/sellerProducts";
 import { CATEGORIES } from "../types";
+import { COLORS, RADII } from "./theme";
 
 type Props = {
   visible: boolean;
@@ -22,7 +25,7 @@ type Props = {
   onCreated: () => void;
 };
 
-const SELLER_CATEGORIES = CATEGORIES.filter((c) => c !== "All");
+const SELLER_CATEGORIES = CATEGORIES.filter((category) => category !== "All");
 
 export function AddProductModal({
   visible,
@@ -31,50 +34,78 @@ export function AddProductModal({
   onCreated,
 }: Props) {
   const [name, setName] = useState("");
-  const [category, setCategory] = useState<string>("Meat");
+  const [category, setCategory] = useState("Meat");
   const [unit, setUnit] = useState("500g");
   const [price, setPrice] = useState("");
+  const [stockQty, setStockQty] = useState("0");
   const [imageUri, setImageUri] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
+  function resetForm() {
+    setName("");
+    setCategory("Meat");
+    setUnit("500g");
+    setPrice("");
+    setStockQty("0");
+    setImageUri(null);
+  }
+
   async function pickPhoto() {
-    const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
-    if (!perm.granted) {
-      Alert.alert(
-        "Permission needed",
-        "Allow photo access to upload product photos.",
-      );
-      return;
-    }
+    try {
+      const permission =
+        await ImagePicker.requestMediaLibraryPermissionsAsync();
 
-    const result = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ["images"],
-      allowsEditing: true,
-      aspect: [1, 1],
-      quality: 0.8,
-    });
+      if (!permission.granted) {
+        Alert.alert(
+          "Permission Required",
+          "Allow photo access to upload a product image.",
+        );
+        return;
+      }
 
-    if (!result.canceled && result.assets[0]?.uri) {
-      setImageUri(result.assets[0].uri);
+      const result = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ["images"],
+        allowsEditing: true,
+        aspect: [1, 1],
+        quality: 0.8,
+      });
+
+      if (!result.canceled && result.assets[0]?.uri) {
+        setImageUri(result.assets[0].uri);
+      }
+    } catch (err: any) {
+      Alert.alert("Photo Error", err.message || "Could not access photos.");
     }
   }
 
   async function handleSave() {
     const parsedPrice = Number(price);
+    const parsedStock = Number(stockQty);
+
+    if (!name.trim() || !unit.trim()) {
+      Alert.alert("Missing Information", "Enter a product name and unit.");
+      return;
+    }
+
+    if (!Number.isFinite(parsedPrice) || parsedPrice <= 0) {
+      Alert.alert("Invalid Price", "Enter a valid price.");
+      return;
+    }
+
     if (
-      !name.trim() ||
-      !unit.trim() ||
-      Number.isNaN(parsedPrice) ||
-      parsedPrice <= 0
+      !Number.isInteger(parsedStock) ||
+      !Number.isFinite(parsedStock) ||
+      parsedStock < 0
     ) {
       Alert.alert(
-        "Missing info",
-        "Enter a product name, unit, and valid price.",
+        "Invalid Stock",
+        "Stock must be a whole number greater than or equal to zero.",
       );
       return;
     }
 
     setSaving(true);
+
     try {
       await createSellerProduct({
         storeId,
@@ -82,150 +113,397 @@ export function AddProductModal({
         category,
         unit,
         estimatedPrice: parsedPrice,
+        stockQty: parsedStock,
         imageUri,
       });
-      setName("");
-      setPrice("");
-      setImageUri(null);
+
+      resetForm();
       onCreated();
       onClose();
+
+      Alert.alert(
+        "Product Published",
+        "Your product has been added to your store.",
+      );
     } catch (err: any) {
-      Alert.alert("Upload failed", err.message || "Could not save product.");
+      Alert.alert(
+        "Publishing Failed",
+        err.message || "Could not publish product.",
+      );
     } finally {
       setSaving(false);
     }
   }
 
   return (
-    <Modal visible={visible} animationType="slide" onRequestClose={onClose}>
-      <ScrollView contentContainerStyle={styles.container}>
-        <Text style={styles.title}>Post Product to Store</Text>
-
-        <TouchableOpacity style={styles.photoBox} onPress={pickPhoto}>
-          {imageUri ? (
-            <Image source={{ uri: imageUri }} style={styles.preview} />
-          ) : (
-            <Text style={styles.photoText}>Tap to pick product photo</Text>
-          )}
-        </TouchableOpacity>
-
-        <Text style={styles.label}>Product Name</Text>
-        <TextInput
-          style={styles.input}
-          placeholder="e.g., Pork Liempo"
-          value={name}
-          onChangeText={setName}
-        />
-
-        <Text style={styles.label}>Category</Text>
+    <Modal
+      visible={visible}
+      animationType="slide"
+      presentationStyle="fullScreen"
+      onRequestClose={saving ? undefined : onClose}
+    >
+      <KeyboardAvoidingView
+        style={styles.screen}
+        behavior={Platform.OS === "ios" ? "padding" : undefined}
+      >
         <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          style={{ marginBottom: 12 }}
+          contentContainerStyle={styles.container}
+          showsVerticalScrollIndicator={false}
+          keyboardShouldPersistTaps="handled"
         >
-          {SELLER_CATEGORIES.map((cat) => (
+          <View style={styles.topRow}>
             <TouchableOpacity
-              key={cat}
-              style={[styles.chip, category === cat && styles.chipActive]}
-              onPress={() => setCategory(cat)}
+              style={styles.backButton}
+              onPress={onClose}
+              disabled={saving}
             >
-              <Text
-                style={[
-                  styles.chipText,
-                  category === cat && styles.chipTextActive,
-                ]}
-              >
-                {cat}
-              </Text>
+              <Text style={styles.backText}>‹</Text>
             </TouchableOpacity>
-          ))}
+
+            <View style={styles.topText}>
+              <Text style={styles.eyebrow}>SELLER CENTER</Text>
+              <Text style={styles.title}>Add new product</Text>
+            </View>
+
+            <View style={styles.stepBadge}>
+              <Text style={styles.stepText}>NEW</Text>
+            </View>
+          </View>
+
+          <Text style={styles.description}>
+            List your product in the local marketplace. Add a clear photo,
+            product details, pricing, and available stock.
+          </Text>
+
+          {/* PHOTO */}
+
+          <Text style={styles.sectionTitle}>Product photo</Text>
+
+          <TouchableOpacity
+            style={styles.photoBox}
+            onPress={pickPhoto}
+            disabled={saving}
+            activeOpacity={0.8}
+          >
+            {imageUri ? (
+              <Image source={{ uri: imageUri }} style={styles.preview} />
+            ) : (
+              <>
+                <View style={styles.photoIconCircle}>
+                  <Text style={styles.photoIcon}>＋</Text>
+                </View>
+                <Text style={styles.photoText}>Upload a product photo</Text>
+                <Text style={styles.photoHint}>Square images work best</Text>
+              </>
+            )}
+          </TouchableOpacity>
+
+          {/* DETAILS */}
+
+          <Text style={styles.sectionTitle}>Product information</Text>
+
+          <Text style={styles.label}>Product Name</Text>
+          <TextInput
+            style={styles.input}
+            placeholder="e.g. Fresh Pork Liempo"
+            placeholderTextColor={COLORS.textMuted}
+            value={name}
+            onChangeText={setName}
+            editable={!saving}
+          />
+
+          <Text style={styles.label}>Category</Text>
+
+          <View style={styles.categoryGrid}>
+            {SELLER_CATEGORIES.map((item) => (
+              <TouchableOpacity
+                key={item}
+                style={[
+                  styles.categoryChip,
+                  category === item && styles.categoryChipActive,
+                ]}
+                onPress={() => setCategory(item)}
+                disabled={saving}
+              >
+                <Text
+                  style={[
+                    styles.categoryText,
+                    category === item && styles.categoryTextActive,
+                  ]}
+                >
+                  {item}
+                </Text>
+              </TouchableOpacity>
+            ))}
+          </View>
+
+          <Text style={styles.label}>Unit / Packaging</Text>
+          <TextInput
+            style={styles.input}
+            placeholder="e.g. 500g, 1kg, bundle, pc"
+            placeholderTextColor={COLORS.textMuted}
+            value={unit}
+            onChangeText={setUnit}
+            editable={!saving}
+          />
+
+          <Text style={styles.label}>Selling Price (₱)</Text>
+          <TextInput
+            style={styles.input}
+            placeholder="195.00"
+            placeholderTextColor={COLORS.textMuted}
+            keyboardType="decimal-pad"
+            value={price}
+            onChangeText={setPrice}
+            editable={!saving}
+          />
+
+          {/* INVENTORY */}
+
+          <View style={styles.stockSection}>
+            <Text style={styles.sectionTitle}>Starting inventory</Text>
+            <Text style={styles.stockDescription}>
+              Enter how many units are currently available for customers.
+            </Text>
+
+            <Text style={styles.label}>Available Quantity</Text>
+            <TextInput
+              style={styles.stockInput}
+              placeholder="0"
+              placeholderTextColor={COLORS.textMuted}
+              keyboardType="number-pad"
+              value={stockQty}
+              onChangeText={setStockQty}
+              editable={!saving}
+            />
+          </View>
+
+          {/* ACTIONS */}
+
+          <TouchableOpacity
+            style={[styles.publishButton, saving && styles.disabledButton]}
+            onPress={handleSave}
+            disabled={saving}
+            activeOpacity={0.85}
+          >
+            {saving ? (
+              <ActivityIndicator color={COLORS.white} />
+            ) : (
+              <Text style={styles.publishText}>Publish Product →</Text>
+            )}
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            style={styles.cancelButton}
+            onPress={onClose}
+            disabled={saving}
+          >
+            <Text style={styles.cancelText}>Cancel</Text>
+          </TouchableOpacity>
         </ScrollView>
-
-        <Text style={styles.label}>Unit (e.g., 500g, 1kg, bundle)</Text>
-        <TextInput style={styles.input} value={unit} onChangeText={setUnit} />
-
-        <Text style={styles.label}>Price (₱)</Text>
-        <TextInput
-          style={styles.input}
-          placeholder="195"
-          keyboardType="numeric"
-          value={price}
-          onChangeText={setPrice}
-        />
-
-        <TouchableOpacity
-          style={styles.saveBtn}
-          onPress={handleSave}
-          disabled={saving}
-        >
-          {saving ? (
-            <ActivityIndicator color="#fff" />
-          ) : (
-            <Text style={styles.saveText}>Publish Item</Text>
-          )}
-        </TouchableOpacity>
-
-        <TouchableOpacity
-          style={styles.cancelBtn}
-          onPress={onClose}
-          disabled={saving}
-        >
-          <Text style={styles.cancelText}>Cancel</Text>
-        </TouchableOpacity>
-      </ScrollView>
+      </KeyboardAvoidingView>
     </Modal>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { padding: 20, backgroundColor: "#f8fafc", flexGrow: 1 },
-  title: {
-    fontSize: 22,
-    fontWeight: "700",
-    color: "#0f172a",
-    marginBottom: 16,
+  screen: {
+    flex: 1,
+    backgroundColor: COLORS.background,
   },
-  photoBox: {
-    height: 180,
+  container: {
+    padding: 20,
+    paddingTop: 48,
+    paddingBottom: 40,
+  },
+  topRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+  },
+  backButton: {
+    width: 38,
+    height: 38,
     borderRadius: 12,
-    borderWidth: 1,
-    borderColor: "#cbd5e1",
-    backgroundColor: "#fff",
+    backgroundColor: COLORS.surface,
     alignItems: "center",
     justifyContent: "center",
-    marginBottom: 16,
-    overflow: "hidden",
   },
-  preview: { width: "100%", height: "100%" },
-  photoText: { color: "#475569", fontWeight: "600" },
-  label: { fontSize: 13, fontWeight: "600", color: "#334155", marginBottom: 6 },
-  input: {
-    backgroundColor: "#fff",
+  backText: {
+    color: COLORS.primary,
+    fontSize: 29,
+    lineHeight: 32,
+  },
+  topText: {
+    flex: 1,
+  },
+  eyebrow: {
+    fontSize: 9,
+    color: COLORS.green,
+    fontWeight: "900",
+    letterSpacing: 1.5,
+  },
+  title: {
+    fontSize: 21,
+    fontWeight: "900",
+    color: COLORS.primary,
+    marginTop: 3,
+  },
+  stepBadge: {
+    backgroundColor: COLORS.primaryLight,
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+    borderRadius: RADII.sm,
+  },
+  stepText: {
+    color: COLORS.green,
+    fontWeight: "900",
+    fontSize: 9,
+  },
+  description: {
+    color: COLORS.textSecondary,
+    fontSize: 12,
+    lineHeight: 19,
+    marginTop: 13,
+    marginBottom: 23,
+  },
+  sectionTitle: {
+    color: COLORS.text,
+    fontSize: 14,
+    fontWeight: "900",
+    marginBottom: 11,
+  },
+  photoBox: {
+    height: 190,
+    backgroundColor: COLORS.surface,
     borderWidth: 1,
-    borderColor: "#cbd5e1",
-    borderRadius: 10,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    marginBottom: 14,
-  },
-  chip: {
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderRadius: 18,
-    backgroundColor: "#e2e8f0",
-    marginRight: 8,
-  },
-  chipActive: { backgroundColor: "#16a34a" },
-  chipText: { color: "#334155", fontSize: 13 },
-  chipTextActive: { color: "#fff", fontWeight: "600" },
-  saveBtn: {
-    backgroundColor: "#16a34a",
-    paddingVertical: 13,
-    borderRadius: 10,
+    borderColor: COLORS.borderDark,
+    borderStyle: "dashed",
+    borderRadius: RADII.lg,
     alignItems: "center",
-    marginTop: 6,
+    justifyContent: "center",
+    overflow: "hidden",
+    marginBottom: 23,
   },
-  saveText: { color: "#fff", fontWeight: "700", fontSize: 15 },
-  cancelBtn: { paddingVertical: 12, alignItems: "center", marginTop: 8 },
-  cancelText: { color: "#64748b", fontWeight: "600" },
+  preview: {
+    width: "100%",
+    height: "100%",
+  },
+  photoIconCircle: {
+    width: 49,
+    height: 49,
+    backgroundColor: COLORS.primaryLight,
+    borderRadius: 17,
+    alignItems: "center",
+    justifyContent: "center",
+    marginBottom: 9,
+  },
+  photoIcon: {
+    fontSize: 25,
+    color: COLORS.green,
+    fontWeight: "700",
+  },
+  photoText: {
+    color: COLORS.primary,
+    fontSize: 13,
+    fontWeight: "900",
+  },
+  photoHint: {
+    color: COLORS.textMuted,
+    fontSize: 10,
+    marginTop: 5,
+  },
+  label: {
+    fontSize: 11,
+    color: COLORS.textSecondary,
+    fontWeight: "800",
+    marginBottom: 6,
+  },
+  input: {
+    height: 48,
+    borderWidth: 1,
+    borderColor: COLORS.borderDark,
+    backgroundColor: COLORS.surface,
+    borderRadius: RADII.md,
+    paddingHorizontal: 13,
+    color: COLORS.text,
+    marginBottom: 17,
+    fontSize: 13,
+  },
+  categoryGrid: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 8,
+    marginBottom: 18,
+  },
+  categoryChip: {
+    paddingHorizontal: 12,
+    paddingVertical: 9,
+    borderRadius: RADII.pill,
+    backgroundColor: COLORS.surface,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+  },
+  categoryChipActive: {
+    backgroundColor: COLORS.primary,
+    borderColor: COLORS.primary,
+  },
+  categoryText: {
+    fontSize: 10,
+    fontWeight: "800",
+    color: COLORS.textSecondary,
+  },
+  categoryTextActive: {
+    color: COLORS.white,
+  },
+  stockSection: {
+    padding: 14,
+    borderRadius: RADII.lg,
+    backgroundColor: COLORS.primaryLight,
+    marginTop: 2,
+  },
+  stockDescription: {
+    color: COLORS.textSecondary,
+    fontSize: 11,
+    lineHeight: 16,
+    marginTop: -6,
+    marginBottom: 15,
+  },
+  stockInput: {
+    height: 48,
+    backgroundColor: COLORS.white,
+    borderWidth: 1,
+    borderColor: "#C9DFCE",
+    borderRadius: RADII.md,
+    paddingHorizontal: 13,
+    color: COLORS.primary,
+    fontSize: 16,
+    fontWeight: "900",
+  },
+  publishButton: {
+    height: 52,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: COLORS.primary,
+    borderRadius: RADII.md,
+    marginTop: 23,
+  },
+  disabledButton: {
+    opacity: 0.6,
+  },
+  publishText: {
+    color: COLORS.white,
+    fontSize: 13,
+    fontWeight: "900",
+  },
+  cancelButton: {
+    alignItems: "center",
+    paddingVertical: 14,
+    marginTop: 4,
+  },
+  cancelText: {
+    color: COLORS.textSecondary,
+    fontSize: 12,
+    fontWeight: "800",
+  },
 });
