@@ -1,15 +1,23 @@
-# Learn more https://docs.github.com/en/get-started/getting-started-with-git/ignoring-files
 
-# dependencies
+# Learn more:
+# https://docs.github.com/en/get-started/getting-started-with-git/ignoring-files
+
+# ==========================================
+# Dependencies
+# ==========================================
 node_modules/
 
+# ==========================================
 # Expo
+# ==========================================
 .expo/
 dist/
 web-build/
 expo-env.d.ts
 
-# Native
+# ==========================================
+# Native builds
+# ==========================================
 .kotlin/
 *.orig.*
 *.jks
@@ -18,24 +26,56 @@ expo-env.d.ts
 *.key
 *.mobileprovision
 
+# ==========================================
 # Metro
+# ==========================================
 .metro-health-check*
 
-# debug
+# ==========================================
+# Debug logs
+# ==========================================
 npm-debug.*
 yarn-debug.*
 yarn-error.*
 
-# macOS
+# ==========================================
+# Operating system files
+# ==========================================
 .DS_Store
+Thumbs.db
 *.pem
 
-# local env files
-.env*.local
+# ==========================================
+# Environment variables and secrets
+# ==========================================
+.env
+.env.*
+**/.env
+**/.env.*
 
-# typescript
+# Allow safe example environment files
+!.env.example
+!**/.env.example
+
+# ==========================================
+# Supabase local files
+# ==========================================
+supabase/.temp/
+supabase/.branches/
+
+# ==========================================
+# TypeScript
+# ==========================================
 *.tsbuildinfo
 
-# generated native folders
+# ==========================================
+# Generated native folders
+# ==========================================
 /ios
 /android
+
+# ==========================================
+# Editor files
+# ==========================================
+.vscode/
+.idea/
