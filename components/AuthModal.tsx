@@ -9,15 +9,19 @@ import {
   StyleSheet,
   Text,
   TextInput,
+  TouchableOpacity,
   View,
 } from "react-native";
-import Svg, { Circle, Path, Rect } from "react-native-svg";
+import Svg, { Circle, Path } from "react-native-svg";
+
 import {
   signInUser,
   signUpUser,
   UserProfile,
   UserRole,
 } from "../services/auth";
+
+import { COLORS, RADII, SHADOWS } from "./theme";
 
 type AuthModalProps = {
   visible: boolean;
@@ -26,21 +30,6 @@ type AuthModalProps = {
 };
 
 type AuthMode = "login" | "signup";
-
-const COLORS = {
-  primary: "#123D2B",
-  primaryDark: "#0B2D20",
-  primaryLight: "#E8F4EC",
-  green: "#267447",
-  background: "#F6F7F3",
-  surface: "#FFFFFF",
-  text: "#19251D",
-  secondary: "#64736A",
-  muted: "#94A198",
-  border: "#E5EAE4",
-  danger: "#D94848",
-  dangerSoft: "#FCE9E7",
-};
 
 const ROLE_OPTIONS: {
   id: UserRole;
@@ -121,7 +110,7 @@ function CloseIcon() {
       height={20}
       viewBox="0 0 24 24"
       fill="none"
-      stroke={COLORS.secondary}
+      stroke={COLORS.textSecondary}
       strokeWidth={2}
       strokeLinecap="round"
     >
@@ -152,12 +141,13 @@ export function AuthModal({ visible, onClose, onSuccess }: AuthModalProps) {
   }, [visible]);
 
   function switchMode(nextMode: AuthMode) {
+    if (submitting) return;
     setMode(nextMode);
     setErrorMessage("");
   }
 
   function validateForm() {
-    const cleanEmail = email.trim();
+    const cleanEmail = email.trim().toLowerCase();
 
     if (!cleanEmail) {
       return "Please enter your email address.";
@@ -193,6 +183,8 @@ export function AuthModal({ visible, onClose, onSuccess }: AuthModalProps) {
   }
 
   async function handleSubmit() {
+    if (submitting) return;
+
     const validationError = validateForm();
 
     if (validationError) {
@@ -207,8 +199,6 @@ export function AuthModal({ visible, onClose, onSuccess }: AuthModalProps) {
       let authenticatedProfile: UserProfile;
 
       if (mode === "login") {
-        // The saved Supabase profile determines the user's role.
-        // Existing users do not need to choose their role again.
         authenticatedProfile = await signInUser(
           email.trim().toLowerCase(),
           password,
@@ -244,6 +234,7 @@ export function AuthModal({ visible, onClose, onSuccess }: AuthModalProps) {
     autoCapitalize = "sentences",
     secureTextEntry = false,
     autoComplete,
+    returnKeyType = "next",
   }: {
     label: string;
     value: string;
@@ -253,15 +244,17 @@ export function AuthModal({ visible, onClose, onSuccess }: AuthModalProps) {
     autoCapitalize?: "none" | "sentences" | "words";
     secureTextEntry?: boolean;
     autoComplete?: "email" | "name" | "tel" | "password" | "new-password";
+    returnKeyType?: "next" | "go" | "done";
   }) {
     return (
       <View style={styles.inputGroup}>
         <Text style={styles.inputLabel}>{label}</Text>
+
         <TextInput
           value={value}
           onChangeText={onChangeText}
           placeholder={placeholder}
-          placeholderTextColor={COLORS.muted}
+          placeholderTextColor={COLORS.textMuted}
           keyboardType={keyboardType}
           autoCapitalize={autoCapitalize}
           autoComplete={autoComplete}
@@ -269,9 +262,14 @@ export function AuthModal({ visible, onClose, onSuccess }: AuthModalProps) {
           style={styles.input}
           editable={!submitting}
           selectionColor={COLORS.green}
+          returnKeyType={returnKeyType}
         />
       </View>
     );
+  }
+
+  function handleDismiss() {
+    if (!submitting) onClose();
   }
 
   return (
@@ -280,13 +278,15 @@ export function AuthModal({ visible, onClose, onSuccess }: AuthModalProps) {
       transparent
       animationType="fade"
       statusBarTranslucent
-      onRequestClose={onClose}
+      onRequestClose={handleDismiss}
     >
       <View style={styles.overlay}>
         <Pressable
           style={StyleSheet.absoluteFill}
-          onPress={onClose}
+          onPress={handleDismiss}
           disabled={submitting}
+          accessibilityRole="button"
+          accessibilityLabel="Close sign in"
         />
 
         <KeyboardAvoidingView
@@ -300,12 +300,19 @@ export function AuthModal({ visible, onClose, onSuccess }: AuthModalProps) {
               contentContainerStyle={styles.scrollContent}
             >
               <View style={styles.header}>
-                <View style={styles.brandMark}>
-                  <Text style={styles.brandMarkText}>e</Text>
+                <View style={styles.brandArea}>
+                  <View style={styles.brandMark}>
+                    <Text style={styles.brandMarkText}>e</Text>
+                  </View>
+
+                  <View>
+                    <Text style={styles.brandName}>eMarket</Text>
+                    <Text style={styles.brandLocation}>RODRIGUEZ, RIZAL</Text>
+                  </View>
                 </View>
 
                 <Pressable
-                  onPress={onClose}
+                  onPress={handleDismiss}
                   disabled={submitting}
                   hitSlop={10}
                   style={styles.closeButton}
@@ -316,16 +323,20 @@ export function AuthModal({ visible, onClose, onSuccess }: AuthModalProps) {
                 </Pressable>
               </View>
 
-              <Text style={styles.eyebrow}>EMARKET • RODRIGUEZ, RIZAL</Text>
+              <Text style={styles.eyebrow}>
+                {mode === "login" ? "WELCOME BACK" : "JOIN THE LOCAL MARKET"}
+              </Text>
 
               <Text style={styles.title}>
-                {mode === "login" ? "Welcome back" : "Create your account"}
+                {mode === "login"
+                  ? "Sign in to eMarket"
+                  : "Create your account"}
               </Text>
 
               <Text style={styles.subtitle}>
                 {mode === "login"
-                  ? "Sign in to continue. We'll take you to the right workspace automatically."
-                  : "Join your local marketplace and get started with eMarket."}
+                  ? "Sign in to continue. We'll open the correct workspace for your account."
+                  : "Create an account to shop, manage a local store, or deliver orders."}
               </Text>
 
               <View style={styles.modeSwitch}>
@@ -336,6 +347,8 @@ export function AuthModal({ visible, onClose, onSuccess }: AuthModalProps) {
                     mode === "login" && styles.modeButtonActive,
                   ]}
                   disabled={submitting}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: mode === "login" }}
                 >
                   <Text
                     style={[
@@ -343,7 +356,7 @@ export function AuthModal({ visible, onClose, onSuccess }: AuthModalProps) {
                       mode === "login" && styles.modeButtonTextActive,
                     ]}
                   >
-                    Log In
+                    Log in
                   </Text>
                 </Pressable>
 
@@ -354,6 +367,8 @@ export function AuthModal({ visible, onClose, onSuccess }: AuthModalProps) {
                     mode === "signup" && styles.modeButtonActive,
                   ]}
                   disabled={submitting}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: mode === "signup" }}
                 >
                   <Text
                     style={[
@@ -361,7 +376,7 @@ export function AuthModal({ visible, onClose, onSuccess }: AuthModalProps) {
                       mode === "signup" && styles.modeButtonTextActive,
                     ]}
                   >
-                    Create Account
+                    Create account
                   </Text>
                 </Pressable>
               </View>
@@ -372,17 +387,19 @@ export function AuthModal({ visible, onClose, onSuccess }: AuthModalProps) {
                     <RoleIcon
                       role="customer"
                       color={COLORS.primary}
-                      size={19}
+                      size={21}
                     />
                   </View>
+
                   <View style={styles.noticeCopy}>
                     <Text style={styles.noticeTitle}>
                       One login for every account
                     </Text>
+
                     <Text style={styles.noticeText}>
-                      Customer, seller, and driver accounts all use the same
-                      sign-in form. Your saved account role opens the correct
-                      dashboard.
+                      Customer, seller, and delivery driver accounts use the
+                      same sign-in form. Your saved account role opens the
+                      correct workspace automatically.
                     </Text>
                   </View>
                 </View>
@@ -391,6 +408,7 @@ export function AuthModal({ visible, onClose, onSuccess }: AuthModalProps) {
                   <Text style={styles.sectionTitle}>
                     Choose your account type
                   </Text>
+
                   <Text style={styles.sectionSubtitle}>
                     Select how you want to use eMarket.
                   </Text>
@@ -419,7 +437,9 @@ export function AuthModal({ visible, onClose, onSuccess }: AuthModalProps) {
                           >
                             <RoleIcon
                               role={role.id}
-                              color={active ? COLORS.primary : COLORS.secondary}
+                              color={
+                                active ? COLORS.primary : COLORS.textSecondary
+                              }
                             />
                           </View>
 
@@ -432,6 +452,7 @@ export function AuthModal({ visible, onClose, onSuccess }: AuthModalProps) {
                             >
                               {role.title}
                             </Text>
+
                             <Text style={styles.roleDescription}>
                               {role.description}
                             </Text>
@@ -459,6 +480,7 @@ export function AuthModal({ visible, onClose, onSuccess }: AuthModalProps) {
                   onChangeText: setFullName,
                   placeholder: "Enter your full name",
                   autoComplete: "name",
+                  autoCapitalize: "words",
                 })}
 
               {mode === "signup" &&
@@ -473,13 +495,15 @@ export function AuthModal({ visible, onClose, onSuccess }: AuthModalProps) {
                 })}
 
               {mode === "signup" && selectedRole === "seller" && (
-                <View style={styles.storeField}>
+                <View>
                   {renderInput({
                     label: "Store name",
                     value: storeName,
                     onChangeText: setStoreName,
                     placeholder: "Enter your store name",
+                    autoCapitalize: "words",
                   })}
+
                   <Text style={styles.helperText}>
                     This name will appear on your marketplace store listing.
                   </Text>
@@ -499,10 +523,12 @@ export function AuthModal({ visible, onClose, onSuccess }: AuthModalProps) {
               <View style={styles.inputGroup}>
                 <View style={styles.passwordLabelRow}>
                   <Text style={styles.inputLabel}>Password</Text>
+
                   <Pressable
                     onPress={() => setShowPassword((value) => !value)}
                     disabled={submitting}
                     hitSlop={8}
+                    style={styles.showPasswordButton}
                   >
                     <Text style={styles.showPasswordText}>
                       {showPassword ? "Hide" : "Show"}
@@ -514,7 +540,7 @@ export function AuthModal({ visible, onClose, onSuccess }: AuthModalProps) {
                   value={password}
                   onChangeText={setPassword}
                   placeholder="Enter your password"
-                  placeholderTextColor={COLORS.muted}
+                  placeholderTextColor={COLORS.textMuted}
                   secureTextEntry={!showPassword}
                   autoCapitalize="none"
                   autoComplete={mode === "login" ? "password" : "new-password"}
@@ -524,10 +550,19 @@ export function AuthModal({ visible, onClose, onSuccess }: AuthModalProps) {
                   onSubmitEditing={handleSubmit}
                   returnKeyType="go"
                 />
+
+                {mode === "signup" && (
+                  <Text style={styles.helperText}>
+                    Use at least 6 characters for your password.
+                  </Text>
+                )}
               </View>
 
               {errorMessage ? (
                 <View style={styles.errorBox}>
+                  <Text style={styles.errorTitle}>
+                    Please check your details
+                  </Text>
                   <Text style={styles.errorText}>{errorMessage}</Text>
                 </View>
               ) : null}
@@ -542,10 +577,10 @@ export function AuthModal({ visible, onClose, onSuccess }: AuthModalProps) {
                 ]}
               >
                 {submitting ? (
-                  <ActivityIndicator color="#FFFFFF" />
+                  <ActivityIndicator color={COLORS.white} />
                 ) : (
                   <Text style={styles.submitButtonText}>
-                    {mode === "login" ? "Sign In" : "Create Account"}
+                    {mode === "login" ? "Sign in" : "Create account"}
                   </Text>
                 )}
               </Pressable>
@@ -565,316 +600,377 @@ export function AuthModal({ visible, onClose, onSuccess }: AuthModalProps) {
 const styles = StyleSheet.create({
   overlay: {
     flex: 1,
-    backgroundColor: "rgba(10, 24, 17, 0.56)",
+    backgroundColor: "rgba(10,24,17,0.60)",
     justifyContent: "center",
-    paddingHorizontal: 18,
-    paddingVertical: 22,
+    paddingHorizontal: 16,
+    paddingVertical: 20,
   },
+
   keyboardContainer: {
     width: "100%",
     alignItems: "center",
     justifyContent: "center",
   },
+
   modalCard: {
     width: "100%",
-    maxWidth: 470,
-    maxHeight: "94%",
+    maxWidth: 480,
+    maxHeight: "96%",
     backgroundColor: COLORS.surface,
     borderRadius: 25,
     overflow: "hidden",
     borderWidth: 1,
     borderColor: "rgba(255,255,255,0.75)",
-    shadowColor: "#000000",
-    shadowOffset: { width: 0, height: 16 },
-    shadowOpacity: 0.18,
-    shadowRadius: 25,
-    elevation: 14,
+    ...SHADOWS.floating,
   },
+
   scrollContent: {
-    paddingHorizontal: 23,
-    paddingTop: 21,
-    paddingBottom: 24,
+    paddingHorizontal: 21,
+    paddingTop: 20,
+    paddingBottom: 25,
   },
+
   header: {
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
-    marginBottom: 21,
+    marginBottom: 22,
   },
+
+  brandArea: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+  },
+
   brandMark: {
-    width: 42,
-    height: 42,
+    width: 44,
+    height: 44,
     borderRadius: 14,
     backgroundColor: COLORS.primary,
     alignItems: "center",
     justifyContent: "center",
   },
+
   brandMarkText: {
-    color: "#FFFFFF",
-    fontSize: 26,
-    fontWeight: "900",
-    lineHeight: 30,
-  },
-  closeButton: {
-    width: 38,
-    height: 38,
-    borderRadius: 13,
-    backgroundColor: COLORS.background,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  eyebrow: {
-    color: COLORS.green,
-    fontSize: 10,
-    fontWeight: "800",
-    letterSpacing: 1.5,
-    marginBottom: 8,
-  },
-  title: {
-    color: COLORS.text,
+    color: COLORS.white,
     fontSize: 27,
-    lineHeight: 34,
-    fontWeight: "800",
-    letterSpacing: -0.7,
+    fontWeight: "900",
+    lineHeight: 31,
   },
-  subtitle: {
-    color: COLORS.secondary,
-    fontSize: 13,
-    lineHeight: 20,
-    marginTop: 7,
-    marginBottom: 20,
-  },
-  modeSwitch: {
-    flexDirection: "row",
-    padding: 4,
-    borderRadius: 13,
-    backgroundColor: COLORS.background,
-    marginBottom: 19,
-  },
-  modeButton: {
-    flex: 1,
-    minHeight: 42,
-    alignItems: "center",
-    justifyContent: "center",
-    borderRadius: 10,
-    paddingHorizontal: 8,
-  },
-  modeButtonActive: {
-    backgroundColor: COLORS.surface,
-    shadowColor: "#163D2B",
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.08,
-    shadowRadius: 6,
-    elevation: 2,
-  },
-  modeButtonText: {
-    color: COLORS.secondary,
-    fontSize: 13,
-    fontWeight: "700",
-  },
-  modeButtonTextActive: {
+
+  brandName: {
     color: COLORS.primary,
+    fontSize: 17,
+    fontWeight: "900",
   },
-  loginNotice: {
-    flexDirection: "row",
-    alignItems: "flex-start",
-    backgroundColor: COLORS.primaryLight,
-    borderRadius: 15,
-    padding: 13,
-    marginBottom: 19,
-    borderWidth: 1,
-    borderColor: "#D5E9DA",
-  },
-  noticeIcon: {
-    width: 34,
-    height: 34,
-    borderRadius: 11,
-    backgroundColor: "#FFFFFF",
-    alignItems: "center",
-    justifyContent: "center",
-    marginRight: 10,
-  },
-  noticeCopy: {
-    flex: 1,
-    minWidth: 0,
-  },
-  noticeTitle: {
-    color: COLORS.primary,
-    fontSize: 12,
+
+  brandLocation: {
+    color: COLORS.textSecondary,
+    fontSize: 9,
     fontWeight: "800",
-    marginBottom: 3,
+    letterSpacing: 1,
+    marginTop: 2,
   },
-  noticeText: {
-    color: "#52665A",
-    fontSize: 11,
-    lineHeight: 17,
-  },
-  roleSection: {
-    marginBottom: 17,
-  },
-  sectionTitle: {
-    color: COLORS.text,
-    fontSize: 14,
-    fontWeight: "800",
-  },
-  sectionSubtitle: {
-    color: COLORS.secondary,
-    fontSize: 12,
-    marginTop: 3,
-    marginBottom: 12,
-  },
-  roleList: {
-    gap: 9,
-  },
-  roleCard: {
-    flexDirection: "row",
-    alignItems: "center",
-    minHeight: 75,
-    padding: 11,
-    borderRadius: 15,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-    backgroundColor: "#FFFFFF",
-  },
-  roleCardActive: {
-    borderColor: COLORS.green,
-    backgroundColor: "#F2F8F3",
-  },
-  roleIconWrap: {
+
+  closeButton: {
     width: 43,
     height: 43,
     borderRadius: 13,
     backgroundColor: COLORS.background,
     alignItems: "center",
     justifyContent: "center",
+  },
+
+  eyebrow: {
+    color: COLORS.green,
+    fontSize: 10,
+    fontWeight: "900",
+    letterSpacing: 1.4,
+    marginBottom: 8,
+  },
+
+  title: {
+    color: COLORS.text,
+    fontSize: 27,
+    lineHeight: 34,
+    fontWeight: "900",
+    letterSpacing: -0.6,
+  },
+
+  subtitle: {
+    color: COLORS.textSecondary,
+    fontSize: 13,
+    lineHeight: 20,
+    marginTop: 7,
+    marginBottom: 19,
+  },
+
+  modeSwitch: {
+    flexDirection: "row",
+    padding: 4,
+    borderRadius: 14,
+    backgroundColor: COLORS.background,
+    marginBottom: 18,
+  },
+
+  modeButton: {
+    flex: 1,
+    minHeight: 45,
+    alignItems: "center",
+    justifyContent: "center",
+    borderRadius: 11,
+    paddingHorizontal: 8,
+  },
+
+  modeButtonActive: {
+    backgroundColor: COLORS.surface,
+    ...SHADOWS.card,
+  },
+
+  modeButtonText: {
+    color: COLORS.textSecondary,
+    fontSize: 13,
+    fontWeight: "800",
+  },
+
+  modeButtonTextActive: {
+    color: COLORS.primary,
+  },
+
+  loginNotice: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+    backgroundColor: COLORS.primaryLight,
+    borderRadius: RADII.lg,
+    padding: 13,
+    marginBottom: 18,
+    borderWidth: 1,
+    borderColor: "#D5E9DA",
+  },
+
+  noticeIcon: {
+    width: 39,
+    height: 39,
+    borderRadius: 12,
+    backgroundColor: COLORS.white,
+    alignItems: "center",
+    justifyContent: "center",
     marginRight: 11,
   },
-  roleIconWrapActive: {
-    backgroundColor: "#DDEFE2",
+
+  noticeCopy: {
+    flex: 1,
+    minWidth: 0,
   },
+
+  noticeTitle: {
+    color: COLORS.primary,
+    fontSize: 14,
+    fontWeight: "900",
+  },
+
+  noticeText: {
+    color: COLORS.textSecondary,
+    fontSize: 12,
+    lineHeight: 18,
+    marginTop: 4,
+  },
+
+  roleSection: {
+    marginBottom: 17,
+  },
+
+  sectionTitle: {
+    color: COLORS.text,
+    fontSize: 16,
+    fontWeight: "900",
+  },
+
+  sectionSubtitle: {
+    color: COLORS.textSecondary,
+    fontSize: 12,
+    lineHeight: 18,
+    marginTop: 4,
+    marginBottom: 11,
+  },
+
+  roleList: {
+    gap: 9,
+  },
+
+  roleCard: {
+    minHeight: 76,
+    flexDirection: "row",
+    alignItems: "center",
+    padding: 12,
+    borderRadius: RADII.md,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    backgroundColor: COLORS.surface,
+    gap: 11,
+  },
+
+  roleCardActive: {
+    borderColor: COLORS.green,
+    backgroundColor: COLORS.primaryLight,
+  },
+
+  roleIconWrap: {
+    width: 45,
+    height: 45,
+    borderRadius: 13,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: COLORS.surfaceSoft,
+  },
+
+  roleIconWrapActive: {
+    backgroundColor: "#D7EBDD",
+  },
+
   roleCopy: {
     flex: 1,
     minWidth: 0,
   },
+
   roleTitle: {
     color: COLORS.text,
-    fontSize: 13,
-    fontWeight: "800",
-    marginBottom: 3,
+    fontSize: 14,
+    fontWeight: "900",
   },
+
   roleTitleActive: {
     color: COLORS.primary,
   },
+
   roleDescription: {
-    color: COLORS.secondary,
-    fontSize: 11,
-    lineHeight: 16,
+    color: COLORS.textSecondary,
+    fontSize: 12,
+    lineHeight: 17,
+    marginTop: 3,
   },
+
   radioOuter: {
-    width: 20,
-    height: 20,
-    borderRadius: 10,
+    width: 21,
+    height: 21,
     borderWidth: 1.5,
-    borderColor: "#C9D2CA",
+    borderColor: COLORS.borderDark,
+    borderRadius: 11,
     alignItems: "center",
     justifyContent: "center",
-    marginLeft: 8,
   },
+
   radioOuterActive: {
     borderColor: COLORS.green,
   },
+
   radioInner: {
-    width: 10,
-    height: 10,
-    borderRadius: 5,
+    width: 11,
+    height: 11,
+    borderRadius: 6,
     backgroundColor: COLORS.green,
   },
+
   inputGroup: {
-    marginBottom: 14,
+    marginBottom: 13,
   },
+
   inputLabel: {
     color: COLORS.text,
-    fontSize: 12,
-    fontWeight: "700",
+    fontSize: 13,
+    fontWeight: "800",
     marginBottom: 7,
   },
+
   input: {
-    width: "100%",
-    height: 49,
-    paddingHorizontal: 14,
-    borderRadius: 12,
+    minHeight: 51,
     borderWidth: 1,
-    borderColor: COLORS.border,
-    backgroundColor: "#FFFFFF",
+    borderColor: COLORS.borderDark,
+    borderRadius: RADII.md,
+    backgroundColor: COLORS.background,
+    paddingHorizontal: 13,
     color: COLORS.text,
-    fontSize: 13,
+    fontSize: 14,
   },
+
+  helperText: {
+    color: COLORS.textSecondary,
+    fontSize: 11,
+    lineHeight: 16,
+    marginTop: 6,
+  },
+
   passwordLabelRow: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
   },
+
+  showPasswordButton: {
+    minHeight: 35,
+    justifyContent: "center",
+    paddingHorizontal: 8,
+  },
+
   showPasswordText: {
     color: COLORS.green,
-    fontSize: 11,
-    fontWeight: "800",
-    marginBottom: 7,
+    fontSize: 12,
+    fontWeight: "900",
   },
-  storeField: {
-    marginBottom: 1,
-  },
-  helperText: {
-    color: COLORS.muted,
-    fontSize: 10,
-    lineHeight: 15,
-    marginTop: -8,
-    marginBottom: 13,
-  },
+
   errorBox: {
-    padding: 11,
-    borderRadius: 11,
     backgroundColor: COLORS.dangerSoft,
+    borderColor: "#F0CDCA",
     borderWidth: 1,
-    borderColor: "#F4CECA",
-    marginBottom: 13,
+    borderRadius: RADII.md,
+    padding: 12,
+    marginTop: 2,
+    marginBottom: 14,
   },
-  errorText: {
+
+  errorTitle: {
     color: COLORS.danger,
-    fontSize: 11,
-    lineHeight: 16,
-    fontWeight: "600",
+    fontSize: 13,
+    fontWeight: "900",
   },
+
+  errorText: {
+    color: "#8F3C3C",
+    fontSize: 12,
+    lineHeight: 18,
+    marginTop: 4,
+  },
+
   submitButton: {
-    minHeight: 51,
+    minHeight: 53,
+    borderRadius: RADII.md,
     backgroundColor: COLORS.primary,
-    borderRadius: 13,
     alignItems: "center",
     justifyContent: "center",
-    marginTop: 3,
-    shadowColor: COLORS.primary,
-    shadowOffset: { width: 0, height: 5 },
-    shadowOpacity: 0.16,
-    shadowRadius: 9,
-    elevation: 3,
+    marginTop: 5,
   },
+
   submitButtonPressed: {
     backgroundColor: COLORS.primaryDark,
     transform: [{ scale: 0.99 }],
   },
+
   submitButtonDisabled: {
     opacity: 0.65,
   },
+
   submitButtonText: {
-    color: "#FFFFFF",
-    fontSize: 14,
-    fontWeight: "800",
+    color: COLORS.white,
+    fontSize: 15,
+    fontWeight: "900",
   },
+
   bottomNote: {
+    color: COLORS.textMuted,
+    fontSize: 11,
+    lineHeight: 16,
     textAlign: "center",
-    color: COLORS.muted,
-    fontSize: 10,
-    lineHeight: 15,
     marginTop: 15,
-    paddingHorizontal: 5,
   },
 });

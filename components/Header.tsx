@@ -1,5 +1,6 @@
 import React from "react";
 import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
+
 import { BellIcon, CartIcon, ChatIcon } from "./Icons";
 import { COLORS, RADII } from "./theme";
 
@@ -30,18 +31,20 @@ function IconAction({
     <TouchableOpacity
       style={styles.iconAction}
       onPress={onPress}
-      activeOpacity={0.7}
+      activeOpacity={0.72}
       accessibilityRole="button"
-      accessibilityLabel={`${label}, ${count} unread`}
+      accessibilityLabel={count > 0 ? `${label}, ${count} unread` : label}
     >
       <View style={styles.iconWrap}>
         {icon}
+
         {count > 0 && (
           <View style={styles.badge}>
             <Text style={styles.badgeText}>{count > 99 ? "99+" : count}</Text>
           </View>
         )}
       </View>
+
       <Text style={styles.iconLabel}>{label}</Text>
     </TouchableOpacity>
   );
@@ -71,14 +74,14 @@ export function Header({
 
       <View style={styles.actions}>
         <IconAction
-          icon={<BellIcon size={19} color={COLORS.primary} />}
+          icon={<BellIcon size={21} color={COLORS.primary} />}
           label="Alerts"
           count={unreadNotifications}
           onPress={onPressNotifications}
         />
 
         <IconAction
-          icon={<ChatIcon size={19} color={COLORS.primary} />}
+          icon={<ChatIcon size={21} color={COLORS.primary} />}
           label="Messages"
           count={unreadMessages}
           onPress={onPressMessages}
@@ -88,11 +91,12 @@ export function Header({
           <TouchableOpacity
             style={styles.cartButton}
             onPress={onPressCart}
-            activeOpacity={0.8}
+            activeOpacity={0.82}
             accessibilityRole="button"
             accessibilityLabel={`Shopping cart, ${cartCount} items`}
           >
-            <CartIcon size={19} color={COLORS.white} />
+            <CartIcon size={20} color={COLORS.white} />
+
             <Text style={styles.cartCount}>
               {cartCount > 99 ? "99+" : cartCount}
             </Text>
@@ -109,77 +113,92 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
-    paddingHorizontal: 16,
-    paddingVertical: 12,
+    paddingHorizontal: 15,
+    paddingVertical: 10,
     backgroundColor: COLORS.surface,
     borderBottomWidth: 1,
     borderBottomColor: COLORS.border,
   },
+
   brandArea: {
     flexDirection: "row",
     alignItems: "center",
     gap: 9,
     flexShrink: 1,
+    minWidth: 0,
   },
+
   logoMark: {
-    width: 42,
-    height: 42,
+    width: 43,
+    height: 43,
     borderRadius: 14,
     backgroundColor: COLORS.primary,
     alignItems: "center",
     justifyContent: "center",
   },
+
   logoLetter: {
     color: COLORS.white,
-    fontSize: 26,
+    fontSize: 27,
     fontWeight: "900",
     fontStyle: "italic",
   },
+
   brandText: {
     justifyContent: "center",
   },
+
   brand: {
-    fontSize: 19,
+    fontSize: 20,
     fontWeight: "900",
     color: COLORS.primary,
     letterSpacing: -0.7,
   },
+
   subtitle: {
-    fontSize: 8,
+    fontSize: 10,
     color: COLORS.textSecondary,
-    letterSpacing: 1.25,
+    letterSpacing: 1,
     fontWeight: "800",
-    marginTop: 2,
+    marginTop: 3,
   },
+
   actions: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 11,
+    gap: 7,
+    marginLeft: 7,
   },
+
   iconAction: {
-    minWidth: 36,
+    minWidth: 43,
+    minHeight: 46,
     alignItems: "center",
     justifyContent: "center",
     gap: 3,
+    paddingHorizontal: 2,
   },
+
   iconWrap: {
-    width: 31,
-    height: 28,
+    width: 34,
+    height: 29,
     alignItems: "center",
     justifyContent: "center",
     position: "relative",
   },
+
   iconLabel: {
     color: COLORS.textSecondary,
-    fontSize: 9,
+    fontSize: 10,
     fontWeight: "700",
   },
+
   badge: {
     position: "absolute",
-    top: -6,
-    right: -8,
-    minWidth: 17,
-    height: 17,
+    top: -5,
+    right: -7,
+    minWidth: 18,
+    height: 18,
     borderRadius: RADII.pill,
     paddingHorizontal: 4,
     backgroundColor: COLORS.danger,
@@ -188,14 +207,16 @@ const styles = StyleSheet.create({
     borderWidth: 1.5,
     borderColor: COLORS.surface,
   },
+
   badgeText: {
     color: COLORS.white,
     fontSize: 9,
     fontWeight: "900",
   },
+
   cartButton: {
-    minWidth: 48,
-    height: 42,
+    minWidth: 52,
+    minHeight: 45,
     paddingHorizontal: 10,
     borderRadius: 13,
     backgroundColor: COLORS.primary,
@@ -204,9 +225,10 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     gap: 6,
   },
+
   cartCount: {
     color: COLORS.white,
-    fontSize: 12,
+    fontSize: 13,
     fontWeight: "900",
   },
 });

@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
@@ -52,6 +52,7 @@ interface SellerDashboardProps {
   onOpenPostProduct: () => void;
   onStoreUpdated: (store: Store) => void;
   onUnreadNotif?: () => void;
+  onOpenChat?: (orderId: string) => void;
 }
 
 interface ProductRow {
@@ -100,6 +101,7 @@ export function SellerDashboard({
   onOpenPostProduct,
   onStoreUpdated,
   onUnreadNotif,
+  onOpenChat,
 }: SellerDashboardProps) {
   const [orders, setOrders] = useState<OrderRecord[]>([]);
   const [products, setProducts] = useState<ProductRow[]>([]);
@@ -136,6 +138,13 @@ export function SellerDashboard({
   );
   const [savingStore, setSavingStore] = useState(false);
   const [changingStoreStatus, setChangingStoreStatus] = useState(false);
+
+  // Keep the newest callback without rebuilding the realtime subscription.
+  const onUnreadNotifRef = useRef(onUnreadNotif);
+
+  useEffect(() => {
+    onUnreadNotifRef.current = onUnreadNotif;
+  }, [onUnreadNotif]);
 
   // =========================================
   // SYNC STORE PROPS
@@ -272,12 +281,16 @@ export function SellerDashboard({
         (payload) => {
           const updated = payload.new as OrderRecord | undefined;
 
-          fetchStoreOrders(store.id).then((list) => {
-            setOrders(dedupeOrders(list));
-          });
+          void fetchStoreOrders(store.id)
+            .then((list) => {
+              setOrders(dedupeOrders(list));
+            })
+            .catch((error) => {
+              console.error("Could not refresh seller orders:", error);
+            });
 
           if (payload.eventType === "INSERT") {
-            onUnreadNotif?.();
+            onUnreadNotifRef.current?.();
 
             Alert.alert(
               "New Order!",
@@ -298,7 +311,7 @@ export function SellerDashboard({
           filter: `store_id=eq.${store.id}`,
         },
         () => {
-          fetchProductsForStore();
+          void fetchProductsForStore();
         },
       )
 
@@ -311,7 +324,7 @@ export function SellerDashboard({
           filter: `store_id=eq.${store.id}`,
         },
         () => {
-          fetchLogsForStore();
+          void fetchLogsForStore();
         },
       )
 
@@ -320,7 +333,7 @@ export function SellerDashboard({
     return () => {
       supabase.removeChannel(channel);
     };
-  }, [store.id, fetchProductsForStore, fetchLogsForStore, onUnreadNotif]);
+  }, [store.id, fetchProductsForStore, fetchLogsForStore]);
 
   // =========================================
   // ORDER MANAGEMENT
@@ -330,6 +343,8 @@ export function SellerDashboard({
     orderId: string,
     nextStatus: "preparing" | "ready_for_pickup",
   ) {
+    if (updatingOrderId) return;
+
     setUpdatingOrderId(orderId);
 
     try {
@@ -402,7 +417,7 @@ export function SellerDashboard({
   }
 
   async function saveProductEdit() {
-    if (!editingProduct) return;
+    if (!editingProduct || savingEdit) return;
 
     const parsedPrice = Number(editPrice);
     const parsedStock = Number(editStock);
@@ -435,9 +450,9 @@ export function SellerDashboard({
       const updated = await updateSellerProduct({
         productId: editingProduct.id,
         storeId: store.id,
-        name: editName,
+        name: editName.trim(),
         category: editCategory,
-        unit: editUnit,
+        unit: editUnit.trim(),
         estimatedPrice: parsedPrice,
         stockQty: parsedStock,
         imageUri: editImageUri,
@@ -485,6 +500,7 @@ export function SellerDashboard({
   }
 
   async function removeProduct(product: ProductRow) {
+    if (removingProductId !== null) return;
     setRemovingProductId(product.id);
 
     try {
@@ -512,7 +528,7 @@ export function SellerDashboard({
   async function adjustStock(product: ProductRow, delta: number) {
     const nextStock = Math.max(0, product.stock_qty + delta);
 
-    if (nextStock === product.stock_qty) return;
+    if (nextStock === product.stock_qty || updatingStockId !== null) return;
 
     setUpdatingStockId(product.id);
 
@@ -559,6 +575,8 @@ export function SellerDashboard({
   }
 
   async function saveStoreDetails() {
+    if (savingStore) return;
+
     if (!storeName.trim() || !storeBarangay.trim()) {
       Alert.alert(
         "Missing Information",
@@ -619,6 +637,8 @@ export function SellerDashboard({
   // =========================================
 
   async function toggleStoreStatus() {
+    if (changingStoreStatus) return;
+
     const nextStatus: ManualStoreStatus = store.is_open ? "closed" : "open";
 
     setChangingStoreStatus(true);
@@ -747,8 +767,10 @@ export function SellerDashboard({
           <TouchableOpacity
             style={styles.editProductButton}
             onPress={() => openEditModal(item)}
+            accessibilityRole="button"
+            accessibilityLabel={`Edit ${item.name}`}
           >
-            <Text style={styles.editProductText}>Edit</Text>
+            <Text style={styles.editProductText}>Edit product</Text>
           </TouchableOpacity>
 
           <View style={styles.stockStepper}>
@@ -756,6 +778,8 @@ export function SellerDashboard({
               style={styles.stepButton}
               disabled={busy || item.stock_qty <= 0}
               onPress={() => adjustStock(item, -1)}
+              accessibilityRole="button"
+              accessibilityLabel={`Decrease ${item.name} stock`}
             >
               <Text style={styles.stepButtonText}>−</Text>
             </TouchableOpacity>
@@ -766,6 +790,8 @@ export function SellerDashboard({
               style={[styles.stepButton, styles.stepPlus]}
               disabled={busy}
               onPress={() => adjustStock(item, 1)}
+              accessibilityRole="button"
+              accessibilityLabel={`Increase ${item.name} stock`}
             >
               <Text style={styles.stepButtonText}>+</Text>
             </TouchableOpacity>
@@ -775,9 +801,11 @@ export function SellerDashboard({
             style={styles.removeProductButton}
             onPress={() => confirmRemoveProduct(item)}
             disabled={removing}
+            accessibilityRole="button"
+            accessibilityLabel={`Remove ${item.name}`}
           >
             <Text style={styles.removeProductText}>
-              {removing ? "..." : "Remove"}
+              {removing ? "Removing..." : "Remove"}
             </Text>
           </TouchableOpacity>
         </View>
@@ -837,6 +865,7 @@ export function SellerDashboard({
                 <TouchableOpacity
                   style={styles.storeSettingsButton}
                   onPress={() => setEditStoreVisible(true)}
+                  activeOpacity={0.82}
                 >
                   <Text style={styles.storeSettingsText}>⚙ Store settings</Text>
                 </TouchableOpacity>
@@ -848,14 +877,15 @@ export function SellerDashboard({
                   ]}
                   onPress={toggleStoreStatus}
                   disabled={changingStoreStatus}
+                  activeOpacity={0.82}
                 >
-                  <Text style={styles.statusButtonText}>
-                    {changingStoreStatus
-                      ? "Updating..."
-                      : isStoreOpen
-                        ? "Close Store"
-                        : "Open Store"}
-                  </Text>
+                  {changingStoreStatus ? (
+                    <ActivityIndicator color={COLORS.white} size="small" />
+                  ) : (
+                    <Text style={styles.statusButtonText}>
+                      {isStoreOpen ? "Close store" : "Open store"}
+                    </Text>
+                  )}
                 </TouchableOpacity>
               </View>
 
@@ -921,8 +951,15 @@ export function SellerDashboard({
                 style={styles.refreshButton}
                 onPress={loadAll}
                 disabled={loading}
+                activeOpacity={0.82}
+                accessibilityRole="button"
+                accessibilityLabel="Refresh seller dashboard"
               >
-                <Text style={styles.refreshText}>↻</Text>
+                {loading ? (
+                  <ActivityIndicator color={COLORS.green} />
+                ) : (
+                  <Text style={styles.refreshText}>↻</Text>
+                )}
               </TouchableOpacity>
             </View>
 
@@ -968,7 +1005,16 @@ export function SellerDashboard({
                       </Text>
                     </View>
 
-                    <View style={styles.orderStatus}>
+                    <View
+                      style={[
+                        styles.orderStatus,
+                        order.status === "ready_for_pickup"
+                          ? styles.orderStatusReady
+                          : order.status === "preparing"
+                            ? styles.orderStatusPreparing
+                            : styles.orderStatusDefault,
+                      ]}
+                    >
                       <Text style={styles.orderStatusText}>
                         {order.status.replace(/_/g, " ").toUpperCase()}
                       </Text>
@@ -984,35 +1030,47 @@ export function SellerDashboard({
                         {order.seller_note}
                       </Text>
                     </View>
-                  ) : null}
+                  ) : (
+                    <View style={styles.noOrderNote}>
+                      <Text style={styles.noOrderNoteText}>
+                        No special seller instructions.
+                      </Text>
+                    </View>
+                  )}
 
                   {order.status === "pending" && (
                     <TouchableOpacity
                       style={styles.prepareButton}
-                      disabled={updatingOrderId === order.id}
+                      disabled={Boolean(updatingOrderId)}
                       onPress={() => handleOrderStatus(order.id, "preparing")}
+                      activeOpacity={0.85}
                     >
-                      <Text style={styles.orderActionText}>
-                        {updatingOrderId === order.id
-                          ? "Updating..."
-                          : "Start preparing"}
-                      </Text>
+                      {updatingOrderId === order.id ? (
+                        <ActivityIndicator color={COLORS.white} />
+                      ) : (
+                        <Text style={styles.orderActionText}>
+                          Start preparing
+                        </Text>
+                      )}
                     </TouchableOpacity>
                   )}
 
                   {order.status === "preparing" && (
                     <TouchableOpacity
                       style={styles.readyButton}
-                      disabled={updatingOrderId === order.id}
+                      disabled={Boolean(updatingOrderId)}
                       onPress={() =>
                         handleOrderStatus(order.id, "ready_for_pickup")
                       }
+                      activeOpacity={0.85}
                     >
-                      <Text style={styles.orderActionText}>
-                        {updatingOrderId === order.id
-                          ? "Updating..."
-                          : "Mark ready for rider"}
-                      </Text>
+                      {updatingOrderId === order.id ? (
+                        <ActivityIndicator color={COLORS.white} />
+                      ) : (
+                        <Text style={styles.orderActionText}>
+                          Mark ready for pickup
+                        </Text>
+                      )}
                     </TouchableOpacity>
                   )}
 
@@ -1020,8 +1078,26 @@ export function SellerDashboard({
                     order.status === "accepted" ||
                     order.status === "on_the_way") && (
                     <Text style={styles.orderWaiting}>
-                      This order is being handled by the delivery process.
+                      {order.status === "ready_for_pickup"
+                        ? "This order is waiting for a delivery driver."
+                        : order.status === "accepted"
+                          ? "A delivery driver has accepted this order."
+                          : "The order is on its way to the customer."}
                     </Text>
+                  )}
+
+                  {onOpenChat && (
+                    <TouchableOpacity
+                      style={styles.orderChatButton}
+                      onPress={() => onOpenChat(order.id)}
+                      activeOpacity={0.82}
+                      accessibilityRole="button"
+                      accessibilityLabel={`Message customer about order ${order.id}`}
+                    >
+                      <Text style={styles.orderChatText}>
+                        ✉ Message customer
+                      </Text>
+                    </TouchableOpacity>
                   )}
                 </View>
               ))
@@ -1052,6 +1128,7 @@ export function SellerDashboard({
             <TouchableOpacity
               style={styles.emptyAddButton}
               onPress={onOpenPostProduct}
+              activeOpacity={0.85}
             >
               <Text style={styles.emptyAddText}>＋ Add product</Text>
             </TouchableOpacity>
@@ -1067,8 +1144,12 @@ export function SellerDashboard({
                 </Text>
               </View>
 
-              <TouchableOpacity onPress={fetchLogsForStore}>
-                <Text style={styles.refreshLogs}>REFRESH</Text>
+              <TouchableOpacity
+                style={styles.refreshLogsButton}
+                onPress={fetchLogsForStore}
+                activeOpacity={0.8}
+              >
+                <Text style={styles.refreshLogs}>Refresh</Text>
               </TouchableOpacity>
             </View>
 
@@ -1106,7 +1187,7 @@ export function SellerDashboard({
                       </Text>
 
                       <Text style={styles.logDate}>
-                        {new Date(log.created_at).toLocaleString()}
+                        {new Date(log.created_at).toLocaleString("en-PH")}
                       </Text>
                     </View>
 
@@ -1166,35 +1247,61 @@ export function SellerDashboard({
                   style={styles.modalClose}
                   onPress={() => setEditingProduct(null)}
                   disabled={savingEdit}
+                  accessibilityRole="button"
+                  accessibilityLabel="Close product editor"
                 >
                   <Text style={styles.modalCloseText}>✕</Text>
                 </TouchableOpacity>
               </View>
 
+              <Text style={styles.modalDescription}>
+                Update the product information customers see in your store.
+              </Text>
+
               <TouchableOpacity
                 style={styles.editPhotoBox}
                 onPress={pickEditPhoto}
                 disabled={savingEdit}
+                activeOpacity={0.82}
+                accessibilityRole="button"
+                accessibilityLabel="Change product photo"
               >
                 {editImageUri || editingProduct?.image_url ? (
-                  <Image
-                    source={{
-                      uri:
-                        editImageUri || editingProduct?.image_url || undefined,
-                    }}
-                    style={styles.editPhoto}
-                  />
+                  <>
+                    <Image
+                      source={{
+                        uri:
+                          editImageUri ||
+                          editingProduct?.image_url ||
+                          undefined,
+                      }}
+                      style={styles.editPhoto}
+                    />
+                    <View style={styles.photoOverlay}>
+                      <Text style={styles.photoOverlayText}>Change photo</Text>
+                    </View>
+                  </>
                 ) : (
-                  <Text style={styles.photoHint}>＋ Add product photo</Text>
+                  <>
+                    <View style={styles.photoIconCircle}>
+                      <Text style={styles.photoIcon}>＋</Text>
+                    </View>
+                    <Text style={styles.photoHint}>Add product photo</Text>
+                    <Text style={styles.photoSubHint}>
+                      Square photos work best.
+                    </Text>
+                  </>
                 )}
               </TouchableOpacity>
 
-              <Text style={styles.modalLabel}>Product Name</Text>
+              <Text style={styles.modalLabel}>Product name</Text>
               <TextInput
                 style={styles.modalInput}
                 value={editName}
                 onChangeText={setEditName}
                 placeholder="Product name"
+                placeholderTextColor={COLORS.textMuted}
+                editable={!savingEdit}
               />
 
               <Text style={styles.modalLabel}>Category</Text>
@@ -1208,6 +1315,11 @@ export function SellerDashboard({
                       editCategory === category && styles.categoryChipActive,
                     ]}
                     onPress={() => setEditCategory(category)}
+                    disabled={savingEdit}
+                    accessibilityRole="button"
+                    accessibilityState={{
+                      selected: editCategory === category,
+                    }}
                   >
                     <Text
                       style={[
@@ -1228,14 +1340,18 @@ export function SellerDashboard({
                 onChangeText={setEditPrice}
                 keyboardType="decimal-pad"
                 placeholder="195"
+                placeholderTextColor={COLORS.textMuted}
+                editable={!savingEdit}
               />
 
-              <Text style={styles.modalLabel}>Unit</Text>
+              <Text style={styles.modalLabel}>Unit or packaging</Text>
               <TextInput
                 style={styles.modalInput}
                 value={editUnit}
                 onChangeText={setEditUnit}
                 placeholder="kg, pc, pack"
+                placeholderTextColor={COLORS.textMuted}
+                editable={!savingEdit}
               />
 
               <Text style={styles.modalLabel}>Available stock</Text>
@@ -1245,11 +1361,15 @@ export function SellerDashboard({
                 onChangeText={setEditStock}
                 keyboardType="number-pad"
                 placeholder="0"
+                placeholderTextColor={COLORS.textMuted}
+                editable={!savingEdit}
               />
 
               <View style={styles.editStockHint}>
                 <Text style={styles.editStockHintText}>
                   Stock changes will be recorded in your inventory activity.
+                  Setting stock to zero makes the product unavailable to
+                  customers.
                 </Text>
               </View>
 
@@ -1258,14 +1378,19 @@ export function SellerDashboard({
                   style={styles.cancelButton}
                   onPress={() => setEditingProduct(null)}
                   disabled={savingEdit}
+                  activeOpacity={0.8}
                 >
                   <Text style={styles.cancelButtonText}>Cancel</Text>
                 </TouchableOpacity>
 
                 <TouchableOpacity
-                  style={styles.saveButton}
+                  style={[
+                    styles.saveButton,
+                    savingEdit && styles.disabledButton,
+                  ]}
                   onPress={saveProductEdit}
                   disabled={savingEdit}
+                  activeOpacity={0.85}
                 >
                   {savingEdit ? (
                     <ActivityIndicator color={COLORS.white} />
@@ -1300,23 +1425,32 @@ export function SellerDashboard({
               <View style={styles.modalHeader}>
                 <View>
                   <Text style={styles.modalEyebrow}>BUSINESS SETTINGS</Text>
-                  <Text style={styles.modalTitle}>Store hours</Text>
+                  <Text style={styles.modalTitle}>Store settings</Text>
                 </View>
 
                 <TouchableOpacity
                   style={styles.modalClose}
                   onPress={() => setEditStoreVisible(false)}
                   disabled={savingStore}
+                  accessibilityRole="button"
+                  accessibilityLabel="Close store settings"
                 >
                   <Text style={styles.modalCloseText}>✕</Text>
                 </TouchableOpacity>
               </View>
 
-              <Text style={styles.modalLabel}>Store Name</Text>
+              <Text style={styles.modalDescription}>
+                Keep your store profile and weekly business hours up to date.
+              </Text>
+
+              <Text style={styles.modalLabel}>Store name</Text>
               <TextInput
                 style={styles.modalInput}
                 value={storeName}
                 onChangeText={setStoreName}
+                placeholder="Your store name"
+                placeholderTextColor={COLORS.textMuted}
+                editable={!savingStore}
               />
 
               <Text style={styles.modalLabel}>Barangay</Text>
@@ -1324,16 +1458,20 @@ export function SellerDashboard({
                 style={styles.modalInput}
                 value={storeBarangay}
                 onChangeText={setStoreBarangay}
+                placeholder="Your barangay"
+                placeholderTextColor={COLORS.textMuted}
+                editable={!savingStore}
               />
 
               <View style={styles.scheduleInfo}>
                 <Text style={styles.scheduleInfoIcon}>🕒</Text>
-                <View style={{ flex: 1 }}>
+                <View style={styles.scheduleInfoBody}>
                   <Text style={styles.scheduleInfoTitle}>
                     Manage your weekly schedule
                   </Text>
                   <Text style={styles.scheduleInfoText}>
                     Set different opening and closing times for every day.
+                    Customers will see your availability automatically.
                   </Text>
                 </View>
               </View>
@@ -1345,7 +1483,7 @@ export function SellerDashboard({
                   [
                     { value: "auto", label: "Schedule" },
                     { value: "open", label: "Force open" },
-                    { value: "closed", label: "Closed" },
+                    { value: "closed", label: "Force closed" },
                   ] as {
                     value: ManualStoreStatus;
                     label: string;
@@ -1358,6 +1496,12 @@ export function SellerDashboard({
                       manualStatus === mode.value && styles.modeButtonActive,
                     ]}
                     onPress={() => setManualStatus(mode.value)}
+                    disabled={savingStore}
+                    activeOpacity={0.82}
+                    accessibilityRole="button"
+                    accessibilityState={{
+                      selected: manualStatus === mode.value,
+                    }}
                   >
                     <Text
                       style={[
@@ -1374,8 +1518,8 @@ export function SellerDashboard({
               <Text style={styles.modalSectionTitle}>OPENING HOURS BY DAY</Text>
 
               <Text style={styles.scheduleHint}>
-                Use the 24-hour format. Example: 08:00 means 8 AM, and 17:00
-                means 5 PM.
+                Use the 24-hour format. Example: 08:00 means 8 AM and 17:00
+                means 5 PM. Overnight schedules are also supported.
               </Text>
 
               {BUSINESS_DAYS.map((day) => {
@@ -1389,7 +1533,7 @@ export function SellerDashboard({
                         <Text style={styles.dayDescription}>
                           {hours.isOpen
                             ? `${hours.open} - ${hours.close}`
-                            : "No business hours"}
+                            : "Closed for the day"}
                         </Text>
                       </View>
 
@@ -1405,6 +1549,10 @@ export function SellerDashboard({
                             isOpen: !hours.isOpen,
                           })
                         }
+                        disabled={savingStore}
+                        activeOpacity={0.82}
+                        accessibilityRole="button"
+                        accessibilityState={{ checked: hours.isOpen }}
                       >
                         <Text style={styles.dayToggleText}>
                           {hours.isOpen ? "OPEN" : "CLOSED"}
@@ -1423,7 +1571,10 @@ export function SellerDashboard({
                               updateDayHours(day.key, { open: value })
                             }
                             placeholder="08:00"
+                            placeholderTextColor={COLORS.textMuted}
+                            keyboardType="numbers-and-punctuation"
                             maxLength={5}
+                            editable={!savingStore}
                           />
                         </View>
 
@@ -1438,7 +1589,10 @@ export function SellerDashboard({
                               updateDayHours(day.key, { close: value })
                             }
                             placeholder="17:00"
+                            placeholderTextColor={COLORS.textMuted}
+                            keyboardType="numbers-and-punctuation"
                             maxLength={5}
+                            editable={!savingStore}
                           />
                         </View>
                       </View>
@@ -1449,7 +1603,8 @@ export function SellerDashboard({
 
               <View style={styles.scheduleFooter}>
                 <Text style={styles.scheduleFooterText}>
-                  Saving will update the store's availability for customers.
+                  Saving updates your store availability. The manual
+                  availability setting takes priority over your weekly schedule.
                 </Text>
               </View>
 
@@ -1458,19 +1613,24 @@ export function SellerDashboard({
                   style={styles.cancelButton}
                   onPress={() => setEditStoreVisible(false)}
                   disabled={savingStore}
+                  activeOpacity={0.8}
                 >
                   <Text style={styles.cancelButtonText}>Cancel</Text>
                 </TouchableOpacity>
 
                 <TouchableOpacity
-                  style={styles.saveButton}
+                  style={[
+                    styles.saveButton,
+                    savingStore && styles.disabledButton,
+                  ]}
                   onPress={saveStoreDetails}
                   disabled={savingStore}
+                  activeOpacity={0.85}
                 >
                   {savingStore ? (
                     <ActivityIndicator color={COLORS.white} />
                   ) : (
-                    <Text style={styles.saveButtonText}>Save schedule</Text>
+                    <Text style={styles.saveButtonText}>Save settings</Text>
                   )}
                 </TouchableOpacity>
               </View>
@@ -1487,207 +1647,254 @@ const styles = StyleSheet.create({
     padding: 15,
     paddingBottom: 35,
   },
+
   headerBlock: {
     gap: 13,
   },
+
   heroCard: {
-    padding: 16,
+    padding: 17,
     backgroundColor: COLORS.primary,
     borderRadius: RADII.xl,
     gap: 15,
   },
+
   heroTop: {
     flexDirection: "row",
     alignItems: "center",
     gap: 10,
   },
+
   heroIcon: {
-    width: 44,
-    height: 44,
+    width: 48,
+    height: 48,
     backgroundColor: "rgba(255,255,255,0.13)",
     borderRadius: 14,
     alignItems: "center",
     justifyContent: "center",
   },
+
   heroIconText: {
-    fontSize: 22,
+    fontSize: 24,
   },
+
   heroIdentity: {
     flex: 1,
+    minWidth: 0,
   },
+
   heroEyebrow: {
     color: "#A9D4B4",
-    fontSize: 8,
+    fontSize: 10,
     fontWeight: "900",
     letterSpacing: 1.3,
   },
+
   heroStoreName: {
     color: COLORS.white,
-    fontSize: 17,
+    fontSize: 20,
+    lineHeight: 25,
     fontWeight: "900",
     marginTop: 4,
   },
+
   heroLocation: {
     color: "#D4E6D8",
-    fontSize: 10,
+    fontSize: 12,
     marginTop: 3,
   },
+
   heroStatus: {
     flexDirection: "row",
     alignItems: "center",
     gap: 5,
-    paddingHorizontal: 8,
-    paddingVertical: 6,
+    paddingHorizontal: 9,
+    paddingVertical: 7,
     borderRadius: RADII.pill,
   },
+
   heroOpen: {
     backgroundColor: "#D9F1DF",
   },
+
   heroClosed: {
     backgroundColor: "#F9DEDB",
   },
+
   heroStatusDot: {
-    width: 6,
-    height: 6,
-    borderRadius: 3,
+    width: 7,
+    height: 7,
+    borderRadius: 4,
   },
+
   dotOpen: {
     backgroundColor: COLORS.green,
   },
+
   dotClosed: {
     backgroundColor: COLORS.danger,
   },
+
   heroStatusText: {
-    fontSize: 8,
+    fontSize: 10,
     fontWeight: "900",
     color: COLORS.text,
   },
+
   heroActions: {
     flexDirection: "row",
-    gap: 8,
+    gap: 9,
   },
+
   storeSettingsButton: {
     flex: 1,
+    minHeight: 46,
     backgroundColor: "rgba(255,255,255,0.13)",
-    paddingVertical: 11,
+    paddingHorizontal: 9,
     borderRadius: RADII.sm,
     alignItems: "center",
+    justifyContent: "center",
   },
+
   storeSettingsText: {
     color: COLORS.white,
-    fontSize: 10,
+    fontSize: 12,
     fontWeight: "900",
   },
+
   statusButton: {
     flex: 1,
-    paddingVertical: 11,
+    minHeight: 46,
+    paddingHorizontal: 9,
     borderRadius: RADII.sm,
     alignItems: "center",
+    justifyContent: "center",
   },
+
   statusOpen: {
     backgroundColor: COLORS.green,
   },
+
   statusClose: {
     backgroundColor: COLORS.danger,
   },
+
   statusButtonText: {
     color: COLORS.white,
     fontWeight: "900",
-    fontSize: 10,
+    fontSize: 12,
   },
+
   hoursSummary: {
     borderTopWidth: 1,
     borderTopColor: "rgba(255,255,255,0.13)",
     paddingTop: 11,
   },
+
   hoursSummaryTitle: {
-    fontSize: 8,
+    fontSize: 10,
     letterSpacing: 1,
     color: "#A9D4B4",
     fontWeight: "900",
   },
+
   hoursSummaryText: {
     color: "#E0EDE2",
-    fontSize: 10,
-    lineHeight: 16,
+    fontSize: 12,
+    lineHeight: 18,
     marginTop: 5,
   },
+
   metricsRow: {
     flexDirection: "row",
     gap: 8,
   },
+
   metricCard: {
     flex: 1,
+    minHeight: 104,
     backgroundColor: COLORS.surface,
     borderRadius: RADII.md,
     paddingVertical: 13,
-    paddingHorizontal: 9,
+    paddingHorizontal: 10,
     borderWidth: 1,
     borderColor: COLORS.border,
     ...SHADOWS.card,
   },
+
   metricIcon: {
-    fontSize: 17,
+    fontSize: 19,
   },
+
   metricValue: {
     color: COLORS.primary,
     fontWeight: "900",
-    fontSize: 21,
+    fontSize: 22,
     marginTop: 6,
   },
+
   metricLabel: {
     color: COLORS.textSecondary,
-    fontSize: 9,
+    fontSize: 11,
     fontWeight: "700",
     marginTop: 3,
   },
+
   stockWarning: {
     flexDirection: "row",
     alignItems: "center",
     gap: 10,
-    padding: 12,
+    padding: 13,
     borderRadius: RADII.md,
     backgroundColor: COLORS.accentSoft,
     borderWidth: 1,
     borderColor: "#F2D8B0",
   },
+
   warningIcon: {
-    fontSize: 20,
+    fontSize: 22,
   },
+
   warningBody: {
     flex: 1,
   },
+
   warningTitle: {
     color: "#80501D",
-    fontSize: 11,
+    fontSize: 13,
     fontWeight: "900",
   },
+
   warningDescription: {
     color: "#926C42",
-    fontSize: 9,
-    lineHeight: 14,
+    fontSize: 12,
+    lineHeight: 18,
     marginTop: 3,
   },
+
   mainActions: {
     flexDirection: "row",
-    gap: 8,
+    gap: 9,
   },
+
   addProductButton: {
     flex: 1,
-    minHeight: 47,
+    minHeight: 51,
     backgroundColor: COLORS.primary,
     justifyContent: "center",
     alignItems: "center",
     borderRadius: RADII.md,
   },
+
   addProductText: {
     color: COLORS.white,
-    fontSize: 12,
+    fontSize: 14,
     fontWeight: "900",
   },
+
   refreshButton: {
-    width: 47,
-    minHeight: 47,
+    width: 51,
+    minHeight: 51,
     backgroundColor: COLORS.surface,
     borderWidth: 1,
     borderColor: COLORS.border,
@@ -1695,297 +1902,408 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     alignItems: "center",
   },
+
   refreshText: {
-    fontSize: 22,
+    fontSize: 24,
     color: COLORS.green,
   },
+
   sectionHeader: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    marginTop: 8,
-    marginBottom: 1,
+    gap: 10,
+    marginTop: 9,
+    marginBottom: 3,
   },
+
   sectionTitle: {
     color: COLORS.text,
-    fontSize: 16,
+    fontSize: 18,
     fontWeight: "900",
     letterSpacing: -0.3,
   },
+
   sectionSubtitle: {
     color: COLORS.textSecondary,
-    fontSize: 10,
+    fontSize: 12,
     marginTop: 4,
-    lineHeight: 15,
+    lineHeight: 18,
   },
+
   countBadge: {
-    minWidth: 27,
-    height: 27,
+    minWidth: 34,
+    height: 34,
     borderRadius: RADII.pill,
-    paddingHorizontal: 8,
+    paddingHorizontal: 9,
     backgroundColor: COLORS.primaryLight,
     alignItems: "center",
     justifyContent: "center",
   },
+
   countBadgeText: {
     color: COLORS.green,
-    fontSize: 10,
+    fontSize: 13,
     fontWeight: "900",
   },
+
   emptyOrderCard: {
-    padding: 20,
+    padding: 21,
     alignItems: "center",
     backgroundColor: COLORS.surface,
     borderWidth: 1,
     borderColor: COLORS.border,
     borderRadius: RADII.md,
   },
+
   emptyOrderIcon: {
-    fontSize: 28,
+    fontSize: 29,
   },
+
   emptyTitle: {
     color: COLORS.text,
-    fontSize: 13,
+    fontSize: 16,
     fontWeight: "900",
-    marginTop: 8,
+    marginTop: 9,
   },
+
   emptyDescription: {
     color: COLORS.textSecondary,
-    fontSize: 10,
+    fontSize: 12,
     textAlign: "center",
-    marginTop: 4,
-    lineHeight: 15,
+    marginTop: 5,
+    lineHeight: 18,
   },
+
   orderCard: {
     backgroundColor: COLORS.surface,
     borderWidth: 1,
     borderColor: COLORS.border,
     borderRadius: RADII.md,
-    padding: 12,
-    gap: 9,
+    padding: 13,
+    gap: 10,
     ...SHADOWS.card,
   },
+
   orderTop: {
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "flex-start",
-    gap: 8,
+    gap: 9,
   },
+
   orderMain: {
     flex: 1,
+    minWidth: 0,
   },
+
   orderEyebrow: {
-    fontSize: 8,
+    fontSize: 10,
     letterSpacing: 1,
     fontWeight: "900",
     color: COLORS.green,
   },
+
   orderAmount: {
-    fontSize: 17,
+    fontSize: 20,
     fontWeight: "900",
     color: COLORS.primary,
-    marginTop: 3,
+    marginTop: 4,
   },
+
   orderLocation: {
-    fontSize: 10,
+    fontSize: 12,
     color: COLORS.textSecondary,
-    marginTop: 3,
+    marginTop: 4,
   },
+
   orderStatus: {
-    backgroundColor: COLORS.accentSoft,
-    paddingHorizontal: 8,
-    paddingVertical: 6,
+    paddingHorizontal: 9,
+    paddingVertical: 7,
     borderRadius: RADII.sm,
+    maxWidth: 145,
   },
+
+  orderStatusDefault: {
+    backgroundColor: COLORS.surfaceSoft,
+  },
+
+  orderStatusPreparing: {
+    backgroundColor: COLORS.accentSoft,
+  },
+
+  orderStatusReady: {
+    backgroundColor: COLORS.greenSoft,
+  },
+
   orderStatusText: {
-    color: "#80501D",
-    fontSize: 8,
+    color: COLORS.text,
+    fontSize: 10,
+    lineHeight: 14,
     fontWeight: "900",
+    textAlign: "center",
   },
+
   orderNote: {
     backgroundColor: COLORS.surfaceSoft,
-    padding: 9,
+    padding: 11,
     borderRadius: RADII.sm,
   },
+
   orderNoteLabel: {
     color: COLORS.textSecondary,
-    fontSize: 8,
+    fontSize: 10,
     fontWeight: "900",
     letterSpacing: 0.8,
   },
+
   orderNoteText: {
     color: COLORS.text,
-    fontSize: 10,
-    lineHeight: 15,
-    marginTop: 4,
+    fontSize: 13,
+    lineHeight: 19,
+    marginTop: 5,
   },
+
+  noOrderNote: {
+    backgroundColor: COLORS.surfaceSoft,
+    padding: 10,
+    borderRadius: RADII.sm,
+  },
+
+  noOrderNoteText: {
+    color: COLORS.textSecondary,
+    fontSize: 12,
+    lineHeight: 17,
+  },
+
   prepareButton: {
     backgroundColor: COLORS.accent,
-    minHeight: 42,
+    minHeight: 48,
     borderRadius: RADII.sm,
     alignItems: "center",
     justifyContent: "center",
   },
+
   readyButton: {
     backgroundColor: COLORS.primary,
-    minHeight: 42,
+    minHeight: 48,
     borderRadius: RADII.sm,
     alignItems: "center",
     justifyContent: "center",
   },
+
   orderActionText: {
     color: COLORS.white,
-    fontSize: 11,
+    fontSize: 14,
     fontWeight: "900",
   },
+
   orderWaiting: {
-    fontSize: 9,
+    fontSize: 12,
     color: COLORS.textSecondary,
+    lineHeight: 18,
     textAlign: "center",
+    paddingVertical: 5,
   },
+
+  orderChatButton: {
+    minHeight: 47,
+    borderRadius: RADII.sm,
+    backgroundColor: COLORS.primaryLight,
+    alignItems: "center",
+    justifyContent: "center",
+    marginTop: 2,
+  },
+
+  orderChatText: {
+    color: COLORS.primary,
+    fontSize: 13,
+    fontWeight: "900",
+  },
+
   productCount: {
     color: COLORS.green,
     backgroundColor: COLORS.primaryLight,
-    paddingHorizontal: 9,
-    paddingVertical: 6,
+    paddingHorizontal: 10,
+    paddingVertical: 7,
     borderRadius: RADII.pill,
-    fontSize: 9,
+    fontSize: 11,
     fontWeight: "900",
   },
+
   productCard: {
     backgroundColor: COLORS.surface,
-    padding: 10,
-    marginBottom: 9,
+    padding: 11,
+    marginBottom: 10,
     borderRadius: RADII.md,
     borderWidth: 1,
     borderColor: COLORS.border,
     flexDirection: "row",
-    alignItems: "center",
+    flexWrap: "wrap",
+    alignItems: "flex-start",
     gap: 9,
     ...SHADOWS.card,
   },
+
   productImage: {
-    width: 68,
-    height: 75,
+    width: 78,
+    height: 84,
     borderRadius: RADII.sm,
     backgroundColor: COLORS.surfaceSoft,
   },
+
   imagePlaceholder: {
     alignItems: "center",
     justifyContent: "center",
   },
+
   placeholderIcon: {
-    fontSize: 24,
+    fontSize: 25,
   },
+
   productDetails: {
     flex: 1,
-    gap: 3,
+    minWidth: 0,
+    gap: 4,
   },
+
   productCategory: {
     color: COLORS.green,
-    fontSize: 8,
+    fontSize: 10,
     fontWeight: "900",
     letterSpacing: 0.8,
   },
+
   productName: {
     color: COLORS.text,
-    fontSize: 12,
+    fontSize: 15,
+    lineHeight: 20,
     fontWeight: "900",
   },
+
   productPrice: {
     color: COLORS.primary,
-    fontSize: 12,
+    fontSize: 16,
     fontWeight: "900",
   },
+
   productUnit: {
     color: COLORS.textSecondary,
-    fontSize: 9,
+    fontSize: 12,
     fontWeight: "500",
   },
+
   stockLabel: {
     alignSelf: "flex-start",
-    paddingHorizontal: 6,
-    paddingVertical: 4,
-    marginTop: 2,
-    borderRadius: 5,
+    paddingHorizontal: 8,
+    paddingVertical: 5,
+    marginTop: 3,
+    borderRadius: 6,
   },
+
   stockLabelGood: {
     backgroundColor: COLORS.greenSoft,
   },
+
   stockLabelLow: {
     backgroundColor: COLORS.accentSoft,
   },
+
   stockLabelEmpty: {
     backgroundColor: COLORS.dangerSoft,
   },
+
   stockLabelText: {
-    fontSize: 7,
+    fontSize: 10,
     fontWeight: "900",
   },
+
   stockTextGood: {
     color: COLORS.green,
   },
+
   stockTextLow: {
     color: "#956222",
   },
+
   stockTextEmpty: {
     color: COLORS.danger,
   },
+
   productControls: {
+    width: "100%",
+    flexDirection: "row",
     alignItems: "center",
-    gap: 7,
+    justifyContent: "space-between",
+    gap: 8,
+    marginTop: 4,
   },
+
   editProductButton: {
-    minWidth: 58,
+    minWidth: 72,
+    minHeight: 42,
     alignItems: "center",
     justifyContent: "center",
-    paddingHorizontal: 8,
-    paddingVertical: 6,
-    borderRadius: 6,
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+    borderRadius: RADII.sm,
     backgroundColor: COLORS.blueSoft,
   },
+
   editProductText: {
     color: COLORS.blue,
-    fontSize: 9,
+    fontSize: 11,
     fontWeight: "900",
   },
+
   stockStepper: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 5,
+    gap: 6,
   },
+
   stepButton: {
-    width: 23,
-    height: 23,
-    borderRadius: 7,
+    width: 36,
+    height: 36,
+    borderRadius: 9,
     backgroundColor: COLORS.surfaceSoft,
     alignItems: "center",
     justifyContent: "center",
   },
+
   stepPlus: {
     backgroundColor: COLORS.greenSoft,
   },
+
   stepButtonText: {
-    fontSize: 15,
+    fontSize: 20,
     fontWeight: "900",
     color: COLORS.primary,
   },
+
   stepValue: {
-    minWidth: 16,
-    fontSize: 10,
+    minWidth: 22,
+    fontSize: 12,
     fontWeight: "900",
     color: COLORS.text,
     textAlign: "center",
   },
+
   removeProductButton: {
-    paddingHorizontal: 7,
-    paddingVertical: 4,
+    minWidth: 68,
+    minHeight: 40,
+    alignItems: "center",
+    justifyContent: "center",
+    paddingHorizontal: 8,
+    paddingVertical: 5,
   },
+
   removeProductText: {
-    fontSize: 9,
+    fontSize: 11,
     fontWeight: "800",
     color: COLORS.danger,
   },
+
   emptyProductCard: {
     alignItems: "center",
     backgroundColor: COLORS.surface,
@@ -1994,100 +2312,132 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: COLORS.border,
   },
+
   emptyProductIcon: {
-    fontSize: 33,
+    fontSize: 34,
   },
+
   emptyAddButton: {
+    minHeight: 46,
     backgroundColor: COLORS.primary,
     borderRadius: RADII.sm,
     paddingHorizontal: 16,
     paddingVertical: 10,
-    marginTop: 12,
-  },
-  emptyAddText: {
-    color: COLORS.white,
-    fontSize: 10,
-    fontWeight: "900",
-  },
-  logsSection: {
-    paddingTop: 19,
-    gap: 9,
-  },
-  refreshLogs: {
-    color: COLORS.green,
-    fontWeight: "900",
-    fontSize: 9,
-  },
-  emptyLogCard: {
-    padding: 15,
-    backgroundColor: COLORS.surface,
-    borderRadius: RADII.md,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-  },
-  logCard: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 9,
-    backgroundColor: COLORS.surface,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-    borderRadius: RADII.md,
-    padding: 10,
-  },
-  logIcon: {
-    width: 34,
-    height: 34,
-    borderRadius: 11,
+    marginTop: 13,
     alignItems: "center",
     justifyContent: "center",
   },
-  logIconSale: {
-    backgroundColor: COLORS.dangerSoft,
-  },
-  logIconRestock: {
-    backgroundColor: COLORS.greenSoft,
-  },
-  logIconText: {
-    fontSize: 17,
-    fontWeight: "900",
-    color: COLORS.text,
-  },
-  logBody: {
-    flex: 1,
-  },
-  logProduct: {
-    color: COLORS.text,
-    fontSize: 11,
-    fontWeight: "900",
-  },
-  logDescription: {
-    color: COLORS.textSecondary,
-    fontSize: 9,
-    marginTop: 3,
-    textTransform: "capitalize",
-  },
-  logDate: {
-    color: COLORS.textMuted,
-    fontSize: 8,
-    marginTop: 3,
-  },
-  logAmounts: {
-    alignItems: "flex-end",
-  },
-  logChange: {
+
+  emptyAddText: {
+    color: COLORS.white,
     fontSize: 13,
     fontWeight: "900",
   },
+
+  logsSection: {
+    paddingTop: 21,
+    gap: 10,
+  },
+
+  refreshLogsButton: {
+    minHeight: 40,
+    paddingHorizontal: 11,
+    justifyContent: "center",
+    backgroundColor: COLORS.primaryLight,
+    borderRadius: RADII.sm,
+  },
+
+  refreshLogs: {
+    color: COLORS.green,
+    fontWeight: "900",
+    fontSize: 11,
+  },
+
+  emptyLogCard: {
+    padding: 16,
+    backgroundColor: COLORS.surface,
+    borderRadius: RADII.md,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+  },
+
+  logCard: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    backgroundColor: COLORS.surface,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    borderRadius: RADII.md,
+    padding: 12,
+  },
+
+  logIcon: {
+    width: 39,
+    height: 39,
+    borderRadius: 12,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+
+  logIconSale: {
+    backgroundColor: COLORS.dangerSoft,
+  },
+
+  logIconRestock: {
+    backgroundColor: COLORS.greenSoft,
+  },
+
+  logIconText: {
+    fontSize: 18,
+    fontWeight: "900",
+    color: COLORS.text,
+  },
+
+  logBody: {
+    flex: 1,
+    minWidth: 0,
+  },
+
+  logProduct: {
+    color: COLORS.text,
+    fontSize: 13,
+    fontWeight: "900",
+  },
+
+  logDescription: {
+    color: COLORS.textSecondary,
+    fontSize: 11,
+    marginTop: 4,
+    textTransform: "capitalize",
+  },
+
+  logDate: {
+    color: COLORS.textMuted,
+    fontSize: 10,
+    marginTop: 4,
+  },
+
+  logAmounts: {
+    alignItems: "flex-end",
+  },
+
+  logChange: {
+    fontSize: 14,
+    fontWeight: "900",
+  },
+
   logChangeSale: {
     color: COLORS.danger,
   },
+
   logChangeRestock: {
     color: COLORS.green,
   },
+
   logRemaining: {
     color: COLORS.textSecondary,
-    fontSize: 8,
+    fontSize: 10,
     marginTop: 4,
   },
 
@@ -2099,52 +2449,67 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     padding: 15,
   },
+
   modalCard: {
     maxHeight: "90%",
     backgroundColor: COLORS.background,
     borderRadius: RADII.xl,
     padding: 16,
   },
+
   storeModalCard: {
     maxHeight: "95%",
     backgroundColor: COLORS.background,
     borderRadius: RADII.xl,
     padding: 16,
   },
+
   modalHeader: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
     marginBottom: 14,
   },
+
   modalEyebrow: {
-    fontSize: 8,
+    fontSize: 10,
     letterSpacing: 1.2,
     color: COLORS.green,
     fontWeight: "900",
   },
+
   modalTitle: {
-    fontSize: 20,
+    fontSize: 22,
     color: COLORS.primary,
     fontWeight: "900",
     marginTop: 3,
   },
+
+  modalDescription: {
+    color: COLORS.textSecondary,
+    fontSize: 13,
+    lineHeight: 19,
+    marginBottom: 14,
+  },
+
   modalClose: {
-    width: 33,
-    height: 33,
-    borderRadius: 11,
+    width: 43,
+    height: 43,
+    borderRadius: 12,
     backgroundColor: COLORS.surface,
     alignItems: "center",
     justifyContent: "center",
   },
+
   modalCloseText: {
-    fontSize: 13,
+    fontSize: 20,
     fontWeight: "900",
     color: COLORS.text,
   },
+
   editPhotoBox: {
-    height: 130,
-    width: 145,
+    height: 165,
+    width: 165,
     alignSelf: "center",
     borderWidth: 1,
     borderColor: COLORS.borderDark,
@@ -2153,80 +2518,133 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     overflow: "hidden",
-    marginBottom: 13,
+    marginBottom: 16,
   },
+
   editPhoto: {
     width: "100%",
     height: "100%",
   },
+
+  photoOverlay: {
+    position: "absolute",
+    bottom: 9,
+    alignSelf: "center",
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: RADII.pill,
+    backgroundColor: "rgba(11,45,32,0.88)",
+  },
+
+  photoOverlayText: {
+    color: COLORS.white,
+    fontSize: 11,
+    fontWeight: "900",
+  },
+
+  photoIconCircle: {
+    width: 49,
+    height: 49,
+    borderRadius: 16,
+    backgroundColor: COLORS.primaryLight,
+    alignItems: "center",
+    justifyContent: "center",
+    marginBottom: 9,
+  },
+
+  photoIcon: {
+    color: COLORS.green,
+    fontSize: 26,
+    fontWeight: "700",
+  },
+
   photoHint: {
     color: COLORS.green,
-    fontSize: 11,
-    fontWeight: "800",
+    fontSize: 13,
+    fontWeight: "900",
   },
+
+  photoSubHint: {
+    color: COLORS.textMuted,
+    fontSize: 11,
+    marginTop: 5,
+  },
+
   modalLabel: {
-    fontSize: 10,
+    fontSize: 13,
     color: COLORS.textSecondary,
     fontWeight: "900",
-    marginBottom: 6,
-    marginTop: 10,
+    marginBottom: 7,
+    marginTop: 12,
   },
+
   modalInput: {
-    height: 45,
+    minHeight: 50,
     backgroundColor: COLORS.surface,
     borderWidth: 1,
     borderColor: COLORS.border,
     borderRadius: RADII.sm,
-    paddingHorizontal: 11,
+    paddingHorizontal: 12,
     color: COLORS.text,
-    fontSize: 12,
+    fontSize: 14,
   },
+
   categoryGrid: {
     flexDirection: "row",
     flexWrap: "wrap",
-    gap: 6,
+    gap: 8,
   },
+
   categoryChip: {
     backgroundColor: COLORS.surface,
     borderWidth: 1,
     borderColor: COLORS.border,
     borderRadius: RADII.pill,
-    paddingHorizontal: 10,
-    paddingVertical: 8,
+    paddingHorizontal: 12,
+    minHeight: 41,
+    paddingVertical: 9,
+    justifyContent: "center",
   },
+
   categoryChipActive: {
     backgroundColor: COLORS.primary,
     borderColor: COLORS.primary,
   },
+
   categoryText: {
-    fontSize: 9,
+    fontSize: 12,
     fontWeight: "800",
     color: COLORS.textSecondary,
   },
+
   categoryTextActive: {
     color: COLORS.white,
   },
+
   editStockHint: {
     backgroundColor: COLORS.primaryLight,
-    padding: 9,
+    padding: 11,
     borderRadius: RADII.sm,
-    marginTop: 9,
+    marginTop: 10,
   },
+
   editStockHintText: {
     color: COLORS.green,
-    fontSize: 9,
-    lineHeight: 14,
+    fontSize: 12,
+    lineHeight: 18,
     fontWeight: "700",
   },
+
   modalActions: {
     flexDirection: "row",
-    gap: 8,
-    marginTop: 16,
-    marginBottom: 5,
+    gap: 9,
+    marginTop: 19,
+    marginBottom: 6,
   },
+
   cancelButton: {
     flex: 1,
-    height: 45,
+    minHeight: 48,
     backgroundColor: COLORS.surface,
     borderWidth: 1,
     borderColor: COLORS.border,
@@ -2234,168 +2652,216 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     borderRadius: RADII.sm,
   },
+
   cancelButtonText: {
-    fontSize: 10,
+    fontSize: 13,
     fontWeight: "900",
     color: COLORS.textSecondary,
   },
+
   saveButton: {
     flex: 1,
-    height: 45,
+    minHeight: 48,
     backgroundColor: COLORS.primary,
     alignItems: "center",
     justifyContent: "center",
     borderRadius: RADII.sm,
   },
+
   saveButtonText: {
-    fontSize: 10,
+    fontSize: 13,
     fontWeight: "900",
     color: COLORS.white,
   },
+
+  disabledButton: {
+    opacity: 0.6,
+  },
+
   scheduleInfo: {
     flexDirection: "row",
     gap: 10,
     backgroundColor: COLORS.primaryLight,
     borderRadius: RADII.md,
-    padding: 12,
-    marginVertical: 13,
+    padding: 13,
+    marginVertical: 14,
   },
+
   scheduleInfoIcon: {
     fontSize: 23,
   },
+
+  scheduleInfoBody: {
+    flex: 1,
+    minWidth: 0,
+  },
+
   scheduleInfoTitle: {
     color: COLORS.primary,
-    fontSize: 11,
+    fontSize: 14,
     fontWeight: "900",
   },
+
   scheduleInfoText: {
     color: COLORS.textSecondary,
-    fontSize: 9,
-    lineHeight: 14,
-    marginTop: 3,
+    fontSize: 12,
+    lineHeight: 18,
+    marginTop: 4,
   },
+
   modalSectionTitle: {
     color: COLORS.green,
-    fontSize: 9,
+    fontSize: 11,
     fontWeight: "900",
     letterSpacing: 1,
-    marginTop: 12,
-    marginBottom: 8,
+    marginTop: 14,
+    marginBottom: 9,
   },
+
   modeRow: {
     flexDirection: "row",
-    gap: 6,
+    gap: 7,
   },
+
   modeButton: {
     flex: 1,
+    minHeight: 45,
+    paddingHorizontal: 6,
     paddingVertical: 10,
     backgroundColor: COLORS.surface,
     borderRadius: RADII.sm,
     alignItems: "center",
+    justifyContent: "center",
     borderWidth: 1,
     borderColor: COLORS.border,
   },
+
   modeButtonActive: {
     backgroundColor: COLORS.primary,
     borderColor: COLORS.primary,
   },
+
   modeText: {
     color: COLORS.textSecondary,
-    fontSize: 9,
+    fontSize: 11,
     fontWeight: "900",
+    textAlign: "center",
   },
+
   modeTextActive: {
     color: COLORS.white,
   },
+
   scheduleHint: {
     color: COLORS.textSecondary,
-    fontSize: 10,
-    lineHeight: 15,
-    marginBottom: 8,
+    fontSize: 12,
+    lineHeight: 18,
+    marginBottom: 9,
   },
+
   dayCard: {
     backgroundColor: COLORS.surface,
-    padding: 11,
+    padding: 12,
     borderRadius: RADII.md,
     borderWidth: 1,
     borderColor: COLORS.border,
-    marginTop: 8,
+    marginTop: 9,
   },
+
   dayHeader: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
+    gap: 9,
   },
+
   dayIdentity: {
     flex: 1,
+    minWidth: 0,
   },
+
   dayName: {
     color: COLORS.text,
-    fontSize: 12,
+    fontSize: 14,
     fontWeight: "900",
   },
+
   dayDescription: {
     color: COLORS.textSecondary,
-    fontSize: 9,
-    marginTop: 3,
+    fontSize: 11,
+    marginTop: 4,
   },
+
   dayToggle: {
-    paddingHorizontal: 11,
-    paddingVertical: 7,
+    minHeight: 41,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
     borderRadius: RADII.pill,
+    alignItems: "center",
+    justifyContent: "center",
   },
+
   dayToggleOpen: {
     backgroundColor: COLORS.greenSoft,
   },
+
   dayToggleClosed: {
     backgroundColor: COLORS.dangerSoft,
   },
+
   dayToggleText: {
     color: COLORS.text,
-    fontSize: 8,
+    fontSize: 10,
     fontWeight: "900",
   },
+
   timeRow: {
     flexDirection: "row",
     alignItems: "flex-end",
     gap: 9,
-    marginTop: 11,
+    marginTop: 12,
   },
+
   timeField: {
     flex: 1,
   },
+
   timeLabel: {
-    fontSize: 8,
+    fontSize: 10,
     color: COLORS.textSecondary,
     fontWeight: "900",
-    marginBottom: 5,
+    marginBottom: 6,
   },
+
   timeInput: {
-    height: 41,
+    height: 48,
     textAlign: "center",
     color: COLORS.text,
     backgroundColor: COLORS.background,
     borderWidth: 1,
     borderColor: COLORS.border,
     borderRadius: RADII.sm,
-    fontSize: 12,
+    fontSize: 14,
     fontWeight: "800",
   },
+
   timeTo: {
     color: COLORS.textMuted,
-    fontSize: 9,
-    paddingBottom: 13,
+    fontSize: 11,
+    paddingBottom: 16,
     fontWeight: "900",
   },
+
   scheduleFooter: {
     backgroundColor: COLORS.surfaceSoft,
-    padding: 10,
+    padding: 11,
     borderRadius: RADII.sm,
-    marginTop: 12,
+    marginTop: 13,
   },
+
   scheduleFooterText: {
     color: COLORS.textSecondary,
-    fontSize: 9,
-    lineHeight: 14,
+    fontSize: 11,
+    lineHeight: 17,
   },
 });

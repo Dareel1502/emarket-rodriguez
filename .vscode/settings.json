@@ -1,0 +1,4 @@
+{
+  "deno.enablePaths": ["./supabase/functions"],
+  "deno.path": "C:\\Users\\My PC\\.deno\\bin\\deno.exe"
+}

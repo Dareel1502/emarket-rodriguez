@@ -11,7 +11,7 @@ export const COLORS = {
 
   text: "#19251D",
   textSecondary: "#64736A",
-  textMuted: "#94A198",
+  textMuted: "#87948B",
 
   border: "#E5EAE4",
   borderDark: "#D4DDD4",
@@ -46,6 +46,29 @@ export const RADII = {
   xl: 20,
   xxl: 26,
   pill: 999,
+};
+
+export const TYPOGRAPHY = {
+  hero: 30,
+  screenTitle: 25,
+  sectionTitle: 19,
+  cardTitle: 16,
+  body: 14,
+  bodySmall: 12,
+  label: 13,
+  caption: 11,
+  button: 14,
+};
+
+export const LINE_HEIGHTS = {
+  body: 21,
+  bodySmall: 18,
+  heading: 31,
+};
+
+export const TOUCH_TARGET = {
+  minimum: 44,
+  comfortable: 48,
 };
 
 export const SHADOWS = {

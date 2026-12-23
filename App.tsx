@@ -75,13 +75,10 @@ function getRoleLabel(role: UserProfile["role"]) {
   switch (role) {
     case "customer":
       return "Customer";
-
     case "seller":
       return "Seller";
-
     case "rider":
       return "Delivery Driver";
-
     default:
       return "Account";
   }
@@ -169,8 +166,7 @@ export default function App() {
   const [notificationsVisible, setNotificationsVisible] = useState(false);
   const [notificationsLoading, setNotificationsLoading] = useState(false);
 
-  // SellerDashboard currently reports some unread events without supplying
-  // a notification record. Keep its badge behavior separate from saved rows.
+  // Unread seller events that have not created notification records.
   const [extraUnreadNotifications, setExtraUnreadNotifications] = useState(0);
 
   const [unreadMessages, setUnreadMessages] = useState(0);
@@ -180,6 +176,15 @@ export default function App() {
   const unreadNotifications =
     notifications.filter((item) => !item.read_at).length +
     extraUnreadNotifications;
+
+  const isCustomer = profile?.role === "customer";
+
+  const totalItems = Object.values(cart).reduce(
+    (sum, quantity) => sum + quantity,
+    0,
+  );
+
+  const homeBarangay = (profile as any)?.barangay || "San Jose";
 
   // ======================================
   // LOAD NOTIFICATIONS
@@ -242,7 +247,7 @@ export default function App() {
       }
     }
 
-    loadUserNotifications();
+    void loadUserNotifications();
 
     const notificationChannel = supabase
       .channel(`notifications-${profile.id}`)
@@ -273,12 +278,12 @@ export default function App() {
 
     return () => {
       active = false;
-      supabase.removeChannel(notificationChannel);
+      void supabase.removeChannel(notificationChannel);
     };
   }, [profile?.id]);
 
   // ======================================
-  // SAVE A CUSTOMER NOTIFICATION
+  // SAVE CUSTOMER NOTIFICATION
   // ======================================
 
   async function pushCustomerNotif(
@@ -375,7 +380,6 @@ export default function App() {
     try {
       await deleteAllNotificationsForUser(profile.id);
 
-      // Only this signed-in user's notifications are cleared.
       setNotifications([]);
       setExtraUnreadNotifications(0);
     } catch (error: any) {
@@ -391,7 +395,7 @@ export default function App() {
   // ======================================
 
   useEffect(() => {
-    loadInitialData();
+    void loadInitialData();
   }, []);
 
   // ======================================
@@ -424,7 +428,7 @@ export default function App() {
       .subscribe();
 
     return () => {
-      supabase.removeChannel(msgChannel);
+      void supabase.removeChannel(msgChannel);
     };
   }, [profile?.id, chatOrderId]);
 
@@ -464,7 +468,7 @@ export default function App() {
       }
     }
 
-    syncCustomerOrders();
+    void syncCustomerOrders();
 
     const channel = supabase
       .channel(`customer-orders-${profile.id}`)
@@ -478,13 +482,9 @@ export default function App() {
         },
         (payload) => {
           const updated = payload.new as OrderRecord | undefined;
-
           const oldRow = payload.old as Partial<OrderRecord> | undefined;
-
           const orderId = updated?.id || oldRow?.id;
 
-          // Use the previous status to avoid sending duplicate alerts
-          // for the same order status.
           if (updated?.status && orderId) {
             const previousStatus =
               seenOrderStatusesRef.current.get(orderId) || oldRow?.status;
@@ -511,14 +511,14 @@ export default function App() {
             seenOrderStatusesRef.current.set(orderId, updated.status);
           }
 
-          syncCustomerOrders();
+          void syncCustomerOrders();
         },
       )
       .subscribe();
 
     return () => {
       active = false;
-      supabase.removeChannel(channel);
+      void supabase.removeChannel(channel);
     };
   }, [profile?.id, profile?.role]);
 
@@ -536,8 +536,9 @@ export default function App() {
 
       if (currentProfile?.role === "seller") {
         const myStore = await fetchSellerStore(currentProfile.id);
-
         setStore(myStore);
+      } else {
+        setStore(null);
       }
     } catch (error: any) {
       console.error("Load error:", error?.message || error);
@@ -561,7 +562,6 @@ export default function App() {
 
     if (loggedInProfile.role === "seller") {
       const myStore = await fetchSellerStore(loggedInProfile.id);
-
       setStore(myStore);
     } else {
       setStore(null);
@@ -654,12 +654,11 @@ export default function App() {
     setExtraUnreadNotifications(0);
     setNotificationsVisible(true);
 
-    // Refresh the saved history whenever the notification center opens.
     void refreshNotifications(profile.id);
   }
 
   // ======================================
-  // OPEN MESSAGES
+  // OPEN CUSTOMER MESSAGES
   // ======================================
 
   function showMessages() {
@@ -673,6 +672,15 @@ export default function App() {
         "There is no active customer order chat right now.",
       );
     }
+  }
+
+  // ======================================
+  // OPEN CHAT FOR AN ORDER
+  // ======================================
+
+  function openOrderChat(orderId: string) {
+    setUnreadMessages(0);
+    setChatOrderId(orderId);
   }
 
   // ======================================
@@ -745,7 +753,6 @@ export default function App() {
         }
 
         Alert.alert("Receipt Created", `Your receipt was saved at: ${uri}`);
-
         return;
       }
 
@@ -784,146 +791,166 @@ export default function App() {
   async function handleConfirmBuy(notes: {
     sellerNote: string;
     riderNote: string;
-  }) {
+  }): Promise<void> {
+    // Do not swallow checkout errors. CartModal needs to know when the
+    // order failed so it can keep the cart open and preserve the notes.
     if (!profile || profile.role !== "customer") {
-      Alert.alert(
-        "Customer Login Required",
+      throw new Error(
         "Please sign in with a customer account before placing an order.",
-        [
-          {
-            text: "Cancel",
-            style: "cancel",
-          },
-          {
-            text: "Log In",
-            onPress: () => setAuthVisible(true),
-          },
-        ],
       );
-
-      return;
     }
 
     const entries = Object.entries(cart)
       .map(([id, quantity]) => ({
         productId: Number(id),
-        quantity,
+        quantity: Number(quantity),
       }))
-      .filter((item) => item.quantity > 0);
+      .filter(
+        (item) =>
+          Number.isFinite(item.productId) &&
+          item.productId > 0 &&
+          Number.isInteger(item.quantity) &&
+          item.quantity > 0,
+      );
 
     if (entries.length === 0) {
-      return;
+      throw new Error("Your cart is empty.");
     }
 
-    try {
-      const { data: productRows, error } = await supabase
-        .from("products")
-        .select("id, store_id, estimated_price, stores(name)")
-        .in(
-          "id",
-          entries.map((entry) => entry.productId),
-        );
+    const { data: productRows, error } = await supabase
+      .from("products")
+      .select(
+        "id, store_id, estimated_price, stock_qty, in_stock, is_active, stores(name)",
+      )
+      .in(
+        "id",
+        entries.map((entry) => entry.productId),
+      )
+      .eq("is_active", true);
 
-      if (error) {
-        throw new Error(error.message);
-      }
+    if (error) {
+      throw new Error(error.message);
+    }
 
-      if (!productRows || productRows.length !== entries.length) {
-        throw new Error(
-          "One or more selected products are no longer available.",
-        );
-      }
-
-      const priceMap = new Map<number, number>();
-
-      let storeName = "Local Market Store";
-      let storeId: string | null = null;
-
-      (productRows ?? []).forEach((row: any) => {
-        priceMap.set(row.id, Number(row.estimated_price) || 0);
-
-        if (!storeId && row.store_id) {
-          storeId = row.store_id;
-        }
-
-        if (row.stores?.name) {
-          storeName = row.stores.name;
-        }
-      });
-
-      const storeIds = new Set(
-        (productRows ?? []).map((row: any) => row.store_id).filter(Boolean),
-      );
-
-      if (storeIds.size > 1) {
-        Alert.alert(
-          "Separate Store Orders",
-          "Please order from one store at a time. Remove products from other stores before checking out.",
-        );
-
-        return;
-      }
-
-      const items = entries.map((entry) => ({
-        productId: entry.productId,
-        quantity: entry.quantity,
-        price: priceMap.get(entry.productId) ?? 0,
-      }));
-
-      const totalAmount = items.reduce(
-        (sum, item) => sum + item.price * item.quantity,
-        0,
-      );
-
-      if (totalAmount <= 0) {
-        throw new Error(
-          "The total amount could not be calculated. Please refresh the marketplace and try again.",
-        );
-      }
-
-      const order = await placeOrder({
-        customerId: profile.id,
-        storeId,
-        barangay: (profile as any)?.barangay || "San Jose",
-        storeName,
-        totalAmount,
-        sellerNote: notes.sellerNote,
-        riderNote: notes.riderNote,
-        items,
-      });
-
-      seenOrderStatusesRef.current.set(order.id, order.status);
-
-      setCustomerOrders((previous) => dedupeOrders([order, ...previous]));
-
-      setCart({});
-
-      // This notification is saved in Supabase.
-      void pushCustomerNotif(
-        "Order Placed!",
-        `Your order from ${storeName} totals ₱${totalAmount.toFixed(2)}.`,
-        "order_placed",
-      );
-    } catch (error: any) {
-      Alert.alert(
-        "Could Not Place Order",
-        error?.message || "Something went wrong while placing your order.",
+    if (!productRows || productRows.length !== entries.length) {
+      throw new Error(
+        "One or more selected products are no longer available. Please refresh your cart.",
       );
     }
+
+    const productMap = new Map<number, any>();
+
+    productRows.forEach((row: any) => {
+      productMap.set(Number(row.id), row);
+    });
+
+    const storeIds = new Set(
+      productRows
+        .map((row: any) => row.store_id)
+        .filter((id: string | null) => Boolean(id)),
+    );
+
+    if (storeIds.size !== 1) {
+      throw new Error(
+        "Please order from one store at a time. Remove products from other stores before checking out.",
+      );
+    }
+
+    const priceMap = new Map<number, number>();
+
+    let storeName = "Local Market Store";
+    let storeId: string | null = null;
+
+    for (const entry of entries) {
+      const product = productMap.get(entry.productId);
+
+      if (!product) {
+        throw new Error(
+          "One of the selected products could not be found. Please refresh your cart.",
+        );
+      }
+
+      const stockQty = Math.max(0, Number(product.stock_qty) || 0);
+
+      if (!product.in_stock || stockQty <= 0) {
+        throw new Error(
+          `Sorry, ${product.id} is currently unavailable. Please refresh your cart.`,
+        );
+      }
+
+      if (stockQty < entry.quantity) {
+        throw new Error(
+          `There is not enough stock for one of your selected items. Only ${stockQty} available.`,
+        );
+      }
+
+      const price = Number(product.estimated_price);
+
+      if (!Number.isFinite(price) || price <= 0) {
+        throw new Error(
+          "A product has an invalid price. Please refresh your cart.",
+        );
+      }
+
+      priceMap.set(entry.productId, price);
+
+      if (!storeId) {
+        storeId = product.store_id;
+      }
+
+      if (product.stores?.name) {
+        storeName = product.stores.name;
+      }
+    }
+
+    if (!storeId) {
+      throw new Error("Could not determine the store for this order.");
+    }
+
+    const items = entries.map((entry) => ({
+      productId: entry.productId,
+      quantity: entry.quantity,
+      price: priceMap.get(entry.productId) ?? 0,
+    }));
+
+    const totalAmount = items.reduce(
+      (sum, item) => sum + item.price * item.quantity,
+      0,
+    );
+
+    if (!Number.isFinite(totalAmount) || totalAmount <= 0) {
+      throw new Error(
+        "The total amount could not be calculated. Please refresh the marketplace and try again.",
+      );
+    }
+
+    // placeOrder performs a second inventory validation before saving.
+    const order = await placeOrder({
+      customerId: profile.id,
+      storeId,
+      barangay: homeBarangay,
+      storeName,
+      totalAmount,
+      sellerNote: notes.sellerNote,
+      riderNote: notes.riderNote,
+      items,
+    });
+
+    // Only clear the cart after the order is successfully created.
+    seenOrderStatusesRef.current.set(order.id, order.status);
+
+    setCustomerOrders((previous) => dedupeOrders([order, ...previous]));
+
+    setCart({});
+
+    // Save the order notification. A notification failure does not undo
+    // an order that has already been successfully placed.
+    void pushCustomerNotif(
+      "Order Placed!",
+      `Your order from ${storeName} totals ₱${totalAmount.toFixed(2)}.`,
+      "order_placed",
+    );
   }
-
-  // ======================================
-  // DERIVED VALUES
-  // ======================================
-
-  const isCustomer = profile?.role === "customer";
-
-  const totalItems = Object.values(cart).reduce(
-    (sum, quantity) => sum + quantity,
-    0,
-  );
-
-  const homeBarangay = (profile as any)?.barangay || "San Jose";
 
   // ======================================
   // APP UI
@@ -942,7 +969,7 @@ export default function App() {
             unreadNotifications={unreadNotifications}
             unreadMessages={unreadMessages}
             onPressNotifications={profile ? showNotifications : undefined}
-            onPressMessages={profile ? showMessages : undefined}
+            onPressMessages={isCustomer ? showMessages : undefined}
           />
 
           {/* ACCOUNT BAR */}
@@ -1009,17 +1036,10 @@ export default function App() {
           {loading ? (
             <View style={styles.loadingContainer}>
               <ActivityIndicator size="large" color={COLORS.primary} />
-
               <Text style={styles.loadingText}>Loading eMarket...</Text>
             </View>
           ) : profile?.role === "rider" ? (
-            <RiderMapScreen
-              riderId={profile.id}
-              onOpenChat={(orderId) => {
-                setUnreadMessages(0);
-                setChatOrderId(orderId);
-              }}
-            />
+            <RiderMapScreen riderId={profile.id} onOpenChat={openOrderChat} />
           ) : profile?.role === "seller" ? (
             store ? (
               <View style={styles.sellerScreen}>
@@ -1031,6 +1051,7 @@ export default function App() {
                   onUnreadNotif={() =>
                     setExtraUnreadNotifications((count) => count + 1)
                   }
+                  onOpenChat={openOrderChat}
                 />
               </View>
             ) : (
@@ -1093,10 +1114,7 @@ export default function App() {
 
                           <TouchableOpacity
                             style={styles.messageButton}
-                            onPress={() => {
-                              setUnreadMessages(0);
-                              setChatOrderId(order.id);
-                            }}
+                            onPress={() => openOrderChat(order.id)}
                             activeOpacity={0.8}
                           >
                             <Text style={styles.messageButtonText}>Chat</Text>
@@ -1242,7 +1260,7 @@ const styles = StyleSheet.create({
 
   loadingText: {
     color: COLORS.secondary,
-    fontSize: 12,
+    fontSize: 14,
     fontWeight: "600",
   },
 
@@ -1316,19 +1334,19 @@ const styles = StyleSheet.create({
 
   accountText: {
     color: COLORS.text,
-    fontSize: 13,
+    fontSize: 15,
     fontWeight: "800",
   },
 
   accountRole: {
     color: COLORS.secondary,
-    fontSize: 10,
+    fontSize: 12,
     fontWeight: "500",
     marginTop: 3,
   },
 
   loginButton: {
-    minHeight: 39,
+    minHeight: 43,
     paddingHorizontal: 17,
     borderRadius: 11,
     backgroundColor: COLORS.primary,
@@ -1338,12 +1356,12 @@ const styles = StyleSheet.create({
 
   loginButtonText: {
     color: "#FFFFFF",
-    fontSize: 12,
+    fontSize: 13,
     fontWeight: "800",
   },
 
   logoutButton: {
-    minHeight: 36,
+    minHeight: 42,
     paddingHorizontal: 13,
     borderRadius: 10,
     backgroundColor: "#FCEFED",
@@ -1353,7 +1371,7 @@ const styles = StyleSheet.create({
 
   logoutText: {
     color: COLORS.danger,
-    fontSize: 11,
+    fontSize: 12,
     fontWeight: "800",
   },
 
@@ -1393,13 +1411,13 @@ const styles = StyleSheet.create({
 
   queueTitle: {
     color: COLORS.text,
-    fontSize: 13,
+    fontSize: 15,
     fontWeight: "800",
   },
 
   queueCount: {
-    minWidth: 23,
-    height: 23,
+    minWidth: 25,
+    height: 25,
     paddingHorizontal: 6,
     borderRadius: 8,
     overflow: "hidden",
@@ -1407,7 +1425,7 @@ const styles = StyleSheet.create({
     textAlignVertical: "center",
     backgroundColor: COLORS.primaryLight,
     color: COLORS.primary,
-    fontSize: 11,
+    fontSize: 13,
     fontWeight: "800",
   },
 
@@ -1435,27 +1453,27 @@ const styles = StyleSheet.create({
 
   orderBannerTitle: {
     color: COLORS.text,
-    fontSize: 13,
+    fontSize: 14,
     fontWeight: "800",
   },
 
   orderBannerAmount: {
     color: COLORS.primary,
-    fontSize: 12,
+    fontSize: 14,
     fontWeight: "800",
     marginTop: 2,
   },
 
   orderBannerMeta: {
     color: COLORS.secondary,
-    fontSize: 9,
+    fontSize: 11,
     fontWeight: "700",
     marginTop: 3,
     letterSpacing: 0.35,
   },
 
   messageButton: {
-    minHeight: 35,
+    minHeight: 42,
     paddingHorizontal: 13,
     borderRadius: 10,
     backgroundColor: COLORS.primary,
@@ -1465,7 +1483,7 @@ const styles = StyleSheet.create({
 
   messageButtonText: {
     color: "#FFFFFF",
-    fontSize: 11,
+    fontSize: 12,
     fontWeight: "800",
   },
 
@@ -1496,7 +1514,7 @@ const styles = StyleSheet.create({
 
   trackerLabel: {
     color: COLORS.muted,
-    fontSize: 8,
+    fontSize: 10,
     textAlign: "center",
   },
 
@@ -1506,7 +1524,7 @@ const styles = StyleSheet.create({
   },
 
   receiptButton: {
-    minHeight: 37,
+    minHeight: 43,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
@@ -1518,7 +1536,7 @@ const styles = StyleSheet.create({
 
   receiptButtonText: {
     color: "#FFFFFF",
-    fontSize: 11,
+    fontSize: 12,
     fontWeight: "800",
   },
 
@@ -1550,15 +1568,15 @@ const styles = StyleSheet.create({
 
   emptyTitle: {
     color: COLORS.text,
-    fontSize: 16,
+    fontSize: 17,
     fontWeight: "800",
     textAlign: "center",
   },
 
   emptyText: {
     color: COLORS.secondary,
-    fontSize: 12,
-    lineHeight: 19,
+    fontSize: 13,
+    lineHeight: 20,
     textAlign: "center",
     marginTop: 8,
   },

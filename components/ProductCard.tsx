@@ -1,5 +1,6 @@
 import React from "react";
 import { Image, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+
 import { Product } from "../types";
 import { COLORS, RADII, SHADOWS } from "./theme";
 
@@ -17,12 +18,23 @@ export function ProductCard({
   storeOpen = true,
 }: ProductCardProps) {
   const availableStock = Math.max(0, Number(product.stock_qty) || 0);
+  const price = Math.max(0, Number(product.estimated_price) || 0);
 
   const available = product.in_stock && availableStock > 0;
-
   const maximumReached = quantityInCart >= availableStock;
-
   const canAdd = available && storeOpen && !maximumReached;
+
+  let buttonLabel = "+ Add to cart";
+
+  if (!storeOpen) {
+    buttonLabel = "Store closed";
+  } else if (!available) {
+    buttonLabel = "Out of stock";
+  } else if (maximumReached) {
+    buttonLabel = "Maximum stock reached";
+  } else if (quantityInCart > 0) {
+    buttonLabel = `+ Add more · ${quantityInCart} in cart`;
+  }
 
   return (
     <View style={styles.card}>
@@ -36,7 +48,7 @@ export function ProductCard({
         ) : (
           <View style={styles.placeholder}>
             <Text style={styles.placeholderIcon}>🥬</Text>
-            <Text style={styles.placeholderText}>No photo</Text>
+            <Text style={styles.placeholderText}>No product photo</Text>
           </View>
         )}
 
@@ -52,6 +64,7 @@ export function ProductCard({
               available ? styles.stockDotGreen : styles.stockDotRed,
             ]}
           />
+
           <Text style={styles.stockBadgeText}>
             {available ? "IN STOCK" : "SOLD OUT"}
           </Text>
@@ -59,42 +72,42 @@ export function ProductCard({
       </View>
 
       <View style={styles.body}>
-        <Text style={styles.store} numberOfLines={1}>
-          {product.stores?.name || "Local Market Stall"}
-        </Text>
-
-        <Text style={styles.name} numberOfLines={2}>
-          {product.name}
-        </Text>
-
-        <View style={styles.priceRow}>
-          <Text style={styles.price}>
-            ₱{Number(product.estimated_price).toFixed(2)}
+        <View style={styles.productInformation}>
+          <Text style={styles.store} numberOfLines={1}>
+            {product.stores?.name || "Local Market Stall"}
           </Text>
-          <Text style={styles.unit}>/ {product.unit}</Text>
-        </View>
 
-        <Text style={styles.stockText}>
-          {available ? `${availableStock} available` : "Currently unavailable"}
-        </Text>
+          <Text style={styles.name} numberOfLines={2}>
+            {product.name}
+          </Text>
+
+          <View style={styles.priceRow}>
+            <Text style={styles.price}>₱{price.toFixed(2)}</Text>
+            <Text style={styles.unit}>/ {product.unit}</Text>
+          </View>
+
+          <Text
+            style={[
+              styles.stockText,
+              !available && styles.stockTextUnavailable,
+            ]}
+          >
+            {available
+              ? `${availableStock} ${availableStock === 1 ? "unit" : "units"} available`
+              : "Currently unavailable"}
+          </Text>
+        </View>
 
         <TouchableOpacity
           style={[styles.button, !canAdd && styles.buttonDisabled]}
           disabled={!canAdd}
-          activeOpacity={0.8}
+          activeOpacity={0.82}
           onPress={() => onAdd(product.id)}
+          accessibilityRole="button"
+          accessibilityLabel={`${buttonLabel}, ${product.name}`}
+          accessibilityState={{ disabled: !canAdd }}
         >
-          <Text style={styles.buttonText}>
-            {!storeOpen
-              ? "Store Closed"
-              : !available
-                ? "Out of Stock"
-                : maximumReached
-                  ? "Maximum Stock Reached"
-                  : quantityInCart > 0
-                    ? `+ Add More (${quantityInCart})`
-                    : "+ Add to Cart"}
-          </Text>
+          <Text style={styles.buttonText}>{buttonLabel}</Text>
         </TouchableOpacity>
       </View>
     </View>
@@ -111,118 +124,154 @@ const styles = StyleSheet.create({
     borderColor: COLORS.border,
     ...SHADOWS.card,
   },
+
   imageWrap: {
-    width: 112,
-    minHeight: 142,
+    width: 118,
+    minHeight: 158,
     backgroundColor: COLORS.surfaceSoft,
     position: "relative",
   },
+
   image: {
     width: "100%",
     height: "100%",
     position: "absolute",
   },
+
   placeholder: {
     flex: 1,
+    minHeight: 158,
     alignItems: "center",
     justifyContent: "center",
-    minHeight: 142,
+    padding: 8,
   },
+
   placeholderIcon: {
-    fontSize: 26,
+    fontSize: 31,
   },
+
   placeholderText: {
-    fontSize: 10,
+    fontSize: 11,
     color: COLORS.textMuted,
-    marginTop: 5,
+    marginTop: 6,
+    textAlign: "center",
   },
+
   stockBadge: {
     position: "absolute",
-    left: 5,
-    right: 5,
-    bottom: 6,
+    left: 6,
+    right: 6,
+    bottom: 7,
+    minHeight: 26,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
-    gap: 4,
+    gap: 5,
     paddingVertical: 5,
-    paddingHorizontal: 3,
+    paddingHorizontal: 4,
     borderRadius: RADII.sm,
   },
+
   stockAvailable: {
     backgroundColor: "#E6F4E9",
   },
+
   stockUnavailable: {
     backgroundColor: COLORS.dangerSoft,
   },
+
   stockDot: {
-    width: 6,
-    height: 6,
-    borderRadius: 3,
+    width: 7,
+    height: 7,
+    borderRadius: 4,
   },
+
   stockDotGreen: {
     backgroundColor: COLORS.green,
   },
+
   stockDotRed: {
     backgroundColor: COLORS.danger,
   },
+
   stockBadgeText: {
     color: COLORS.text,
-    fontSize: 8,
+    fontSize: 10,
     fontWeight: "900",
   },
+
   body: {
     flex: 1,
-    padding: 11,
+    minWidth: 0,
+    padding: 12,
     justifyContent: "space-between",
   },
+
+  productInformation: {
+    flex: 1,
+  },
+
   store: {
     color: COLORS.green,
-    fontSize: 10,
+    fontSize: 11,
     fontWeight: "800",
   },
+
   name: {
     color: COLORS.text,
-    fontSize: 14,
-    lineHeight: 19,
+    fontSize: 15,
+    lineHeight: 20,
     fontWeight: "900",
-    marginTop: 4,
+    marginTop: 5,
   },
+
   priceRow: {
     flexDirection: "row",
     alignItems: "baseline",
-    marginTop: 5,
     flexWrap: "wrap",
+    marginTop: 7,
   },
+
   price: {
-    fontSize: 17,
+    fontSize: 19,
     fontWeight: "900",
     color: COLORS.primary,
   },
+
   unit: {
-    fontSize: 10,
+    fontSize: 12,
     color: COLORS.textSecondary,
-    marginLeft: 3,
+    marginLeft: 4,
   },
+
   stockText: {
-    fontSize: 10,
-    color: COLORS.textSecondary,
-    marginTop: 3,
+    fontSize: 11,
+    lineHeight: 16,
+    color: COLORS.green,
+    fontWeight: "700",
+    marginTop: 5,
   },
+
+  stockTextUnavailable: {
+    color: COLORS.danger,
+  },
+
   button: {
-    minHeight: 36,
-    marginTop: 9,
-    borderRadius: RADII.sm,
+    minHeight: 44,
+    marginTop: 11,
+    borderRadius: RADII.md,
     backgroundColor: COLORS.primary,
     alignItems: "center",
     justifyContent: "center",
-    paddingHorizontal: 7,
+    paddingHorizontal: 9,
   },
+
   buttonDisabled: {
     backgroundColor: "#A9B4AB",
   },
+
   buttonText: {
-    fontSize: 10,
+    fontSize: 12,
     fontWeight: "900",
     color: COLORS.white,
     textAlign: "center",

@@ -6,6 +6,7 @@ import {
   TouchableOpacity,
   View,
 } from "react-native";
+
 import { CATEGORIES } from "../types";
 import { COLORS, RADII } from "./theme";
 
@@ -26,11 +27,15 @@ const CATEGORY_ICONS: Record<string, string> = {
 export function CategoryBar({ selected, onSelect }: CategoryBarProps) {
   return (
     <View style={styles.wrapper}>
-      <Text style={styles.heading}>Browse categories</Text>
+      <View style={styles.headingRow}>
+        <Text style={styles.heading}>Browse categories</Text>
+        <Text style={styles.hint}>Swipe to explore</Text>
+      </View>
 
       <ScrollView
         horizontal
         showsHorizontalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
         contentContainerStyle={styles.container}
       >
         {CATEGORIES.map((category) => {
@@ -41,9 +46,12 @@ export function CategoryBar({ selected, onSelect }: CategoryBarProps) {
               key={category}
               style={[styles.chip, active && styles.chipActive]}
               onPress={() => onSelect(category)}
-              activeOpacity={0.75}
+              activeOpacity={0.78}
+              accessibilityRole="button"
+              accessibilityState={{ selected: active }}
+              accessibilityLabel={`${category} category`}
             >
-              <Text style={styles.icon}>{CATEGORY_ICONS[category]}</Text>
+              <Text style={styles.icon}>{CATEGORY_ICONS[category] || "•"}</Text>
 
               <Text style={[styles.text, active && styles.textActive]}>
                 {category}
@@ -58,44 +66,64 @@ export function CategoryBar({ selected, onSelect }: CategoryBarProps) {
 
 const styles = StyleSheet.create({
   wrapper: {
-    paddingTop: 12,
+    paddingTop: 13,
     backgroundColor: COLORS.background,
   },
-  heading: {
-    paddingHorizontal: 16,
-    marginBottom: 9,
-    fontSize: 13,
-    fontWeight: "800",
-    color: COLORS.text,
-  },
-  container: {
-    paddingHorizontal: 16,
-    paddingBottom: 12,
-    gap: 8,
-  },
-  chip: {
-    minHeight: 42,
+
+  headingRow: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 6,
-    paddingHorizontal: 13,
+    justifyContent: "space-between",
+    paddingHorizontal: 16,
+    marginBottom: 10,
+  },
+
+  heading: {
+    fontSize: 15,
+    fontWeight: "900",
+    color: COLORS.text,
+  },
+
+  hint: {
+    color: COLORS.textMuted,
+    fontSize: 11,
+    fontWeight: "600",
+  },
+
+  container: {
+    paddingHorizontal: 16,
+    paddingBottom: 13,
+    gap: 9,
+  },
+
+  chip: {
+    minHeight: 45,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 7,
+    paddingHorizontal: 14,
     borderRadius: RADII.pill,
     borderWidth: 1,
     borderColor: COLORS.border,
     backgroundColor: COLORS.surface,
   },
+
   chipActive: {
     backgroundColor: COLORS.primary,
     borderColor: COLORS.primary,
   },
+
   icon: {
-    fontSize: 13,
+    fontSize: 15,
   },
+
   text: {
     color: COLORS.textSecondary,
-    fontWeight: "700",
-    fontSize: 12,
+    fontWeight: "800",
+    fontSize: 13,
   },
+
   textActive: {
     color: COLORS.white,
   },
