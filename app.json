@@ -1,28 +1,30 @@
 {
   "expo": {
-    "name": "emarket",
+    "name": "eMarket",
     "slug": "emarket",
     "version": "1.0.0",
     "orientation": "portrait",
-    "icon": "./assets/icon.png",
+    "icon": "./assets/emarket-icon.png",
     "userInterfaceStyle": "light",
     "ios": {
       "supportsTablet": true
     },
     "android": {
       "adaptiveIcon": {
-        "backgroundColor": "#E6F4FE",
-        "foregroundImage": "./assets/android-icon-foreground.png",
-        "backgroundImage": "./assets/android-icon-background.png",
-        "monochromeImage": "./assets/android-icon-monochrome.png"
+        "backgroundColor": "#123D2B",
+        "foregroundImage": "./assets/emarket-icon.png"
       },
-      "predictiveBackGestureEnabled": false
+      "predictiveBackGestureEnabled": false,
+      "package": "com.d_hans.emarket"
     },
     "web": {
       "favicon": "./assets/favicon.png"
     },
-    "plugins": [
-      "expo-sharing"
-    ]
+    "plugins": ["expo-sharing"],
+    "extra": {
+      "eas": {
+        "projectId": "66b16e5b-2068-49f6-bab4-42135aaa8bc0"
+      }
+    }
   }
 }

@@ -7,6 +7,7 @@ import {
   Modal,
   Platform,
   ScrollView,
+  StatusBar,
   StyleSheet,
   Text,
   TextInput,
@@ -506,6 +507,7 @@ export function KusinaAI({
 
             <ScrollView
               horizontal
+              nestedScrollEnabled
               showsHorizontalScrollIndicator={false}
               contentContainerStyle={styles.storeOptionList}
             >
@@ -764,405 +766,426 @@ export function KusinaAI({
     <Modal
       visible={visible}
       animationType="slide"
-      presentationStyle="fullScreen"
+      presentationStyle={Platform.OS === "ios" ? "fullScreen" : undefined}
+      transparent={false}
+      statusBarTranslucent={false}
       onRequestClose={onClose}
     >
-      <KeyboardAvoidingView
-        style={styles.screen}
-        behavior={Platform.OS === "ios" ? "padding" : undefined}
-      >
-        {/* HEADER */}
+      <View style={styles.modalRoot}>
+        <StatusBar barStyle="dark-content" />
 
-        <View style={styles.header}>
-          <TouchableOpacity
-            style={styles.closeButton}
-            onPress={onClose}
-            activeOpacity={0.8}
-            accessibilityRole="button"
-            accessibilityLabel="Close Kusina AI"
-          >
-            <Text style={styles.closeButtonText}>‹</Text>
-          </TouchableOpacity>
-
-          <View style={styles.headerTitleWrap}>
-            <Text style={styles.headerEyebrow}>EMARKET SMART KITCHEN</Text>
-
-            <Text style={styles.headerTitle}>Kusina AI</Text>
-          </View>
-
-          <View style={styles.headerMark}>
-            <Text style={styles.headerMarkText}>K</Text>
-          </View>
-        </View>
-
-        <ScrollView
-          style={styles.scroll}
-          contentContainerStyle={styles.content}
-          keyboardShouldPersistTaps="handled"
-          showsVerticalScrollIndicator={false}
+        <KeyboardAvoidingView
+          style={styles.screen}
+          behavior={Platform.OS === "ios" ? "padding" : "height"}
+          keyboardVerticalOffset={0}
         >
-          {!customerId ? (
-            <View style={styles.signInCard}>
-              <Text style={styles.signInTitle}>Sign in to cook smarter.</Text>
+          {/* HEADER */}
 
-              <Text style={styles.signInText}>
-                Kusina AI uses your local marketplace inventory to suggest meals
-                and prepare shopping lists.
-              </Text>
+          <View style={styles.header}>
+            <TouchableOpacity
+              style={styles.closeButton}
+              onPress={onClose}
+              activeOpacity={0.8}
+              accessibilityRole="button"
+              accessibilityLabel="Close Kusina AI"
+            >
+              <Text style={styles.closeButtonText}>‹</Text>
+            </TouchableOpacity>
+
+            <View style={styles.headerTitleWrap}>
+              <Text style={styles.headerEyebrow}>EMARKET SMART KITCHEN</Text>
+
+              <Text style={styles.headerTitle}>Kusina AI</Text>
             </View>
-          ) : (
-            <>
-              {/* WELCOME */}
 
-              <View style={styles.welcomeCard}>
-                <Text style={styles.welcomeEyebrow}>
-                  YOUR LOCAL MEAL ASSISTANT
+            <View style={styles.headerMark}>
+              <Text style={styles.headerMarkText}>K</Text>
+            </View>
+          </View>
+
+          <ScrollView
+            style={styles.scroll}
+            contentContainerStyle={styles.content}
+            keyboardShouldPersistTaps="handled"
+            keyboardDismissMode="on-drag"
+            nestedScrollEnabled
+            showsVerticalScrollIndicator={false}
+          >
+            {!customerId ? (
+              <View style={styles.signInCard}>
+                <Text style={styles.signInTitle}>Sign in to cook smarter.</Text>
+
+                <Text style={styles.signInText}>
+                  Kusina AI uses your local marketplace inventory to suggest
+                  meals and prepare shopping lists.
                 </Text>
+              </View>
+            ) : (
+              <>
+                {/* WELCOME */}
 
-                <Text style={styles.welcomeTitle}>
-                  What are we cooking today?
-                </Text>
-
-                <Text style={styles.welcomeDescription}>
-                  I can suggest Filipino meals, help plan your budget, and match
-                  ingredients with stores in {barangay}.
-                </Text>
-
-                <View style={styles.locationTag}>
-                  <Text style={styles.locationTagText}>
-                    {barangay}, Rodriguez
+                <View style={styles.welcomeCard}>
+                  <Text style={styles.welcomeEyebrow}>
+                    YOUR LOCAL MEAL ASSISTANT
                   </Text>
+
+                  <Text style={styles.welcomeTitle}>
+                    What are we cooking today?
+                  </Text>
+
+                  <Text style={styles.welcomeDescription}>
+                    I can suggest Filipino meals, help plan your budget, and
+                    match ingredients with stores in {barangay}.
+                  </Text>
+
+                  <View style={styles.locationTag}>
+                    <Text style={styles.locationTagText}>
+                      {barangay}, Rodriguez
+                    </Text>
+                  </View>
                 </View>
-              </View>
 
-              {/* MODE SELECTION */}
+                {/* MODE SELECTION */}
 
-              <Text style={styles.sectionHeading}>Choose what you need</Text>
+                <Text style={styles.sectionHeading}>Choose what you need</Text>
 
-              <View style={styles.modeRow}>
-                <TouchableOpacity
-                  style={[
-                    styles.modeButton,
-                    mode === "suggest" && styles.modeButtonActive,
-                  ]}
-                  onPress={() => setMode("suggest")}
-                  activeOpacity={0.8}
-                >
-                  <Text
-                    style={[
-                      styles.modeButtonText,
-                      mode === "suggest" && styles.modeButtonTextActive,
-                    ]}
-                  >
-                    Meal ideas
-                  </Text>
-                </TouchableOpacity>
-
-                <TouchableOpacity
-                  style={[
-                    styles.modeButton,
-                    mode === "budget" && styles.modeButtonActive,
-                  ]}
-                  onPress={() => setMode("budget")}
-                  activeOpacity={0.8}
-                >
-                  <Text
-                    style={[
-                      styles.modeButtonText,
-                      mode === "budget" && styles.modeButtonTextActive,
-                    ]}
-                  >
-                    Budget planner
-                  </Text>
-                </TouchableOpacity>
-
-                <TouchableOpacity
-                  style={[
-                    styles.modeButton,
-                    mode === "chat" && styles.modeButtonActive,
-                  ]}
-                  onPress={() => setMode("chat")}
-                  activeOpacity={0.8}
-                >
-                  <Text
-                    style={[
-                      styles.modeButtonText,
-                      mode === "chat" && styles.modeButtonTextActive,
-                    ]}
-                  >
-                    Ask Kusina
-                  </Text>
-                </TouchableOpacity>
-              </View>
-
-              {/* MEAL SCHEDULE */}
-
-              <Text style={styles.fieldLabel}>Meal schedule</Text>
-
-              <View style={styles.mealTypeRow}>
-                {MEAL_TYPES.map((item) => (
+                <View style={styles.modeRow}>
                   <TouchableOpacity
-                    key={item}
                     style={[
-                      styles.mealTypeChip,
-                      mealType === item && styles.mealTypeChipActive,
+                      styles.modeButton,
+                      mode === "suggest" && styles.modeButtonActive,
                     ]}
-                    onPress={() => setMealType(item)}
+                    onPress={() => setMode("suggest")}
                     activeOpacity={0.8}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: mode === "suggest" }}
                   >
                     <Text
                       style={[
-                        styles.mealTypeText,
-                        mealType === item && styles.mealTypeTextActive,
+                        styles.modeButtonText,
+                        mode === "suggest" && styles.modeButtonTextActive,
                       ]}
                     >
-                      {item}
+                      Meal ideas
                     </Text>
                   </TouchableOpacity>
-                ))}
-              </View>
 
-              {/* BUDGET PLANNER FORM */}
+                  <TouchableOpacity
+                    style={[
+                      styles.modeButton,
+                      mode === "budget" && styles.modeButtonActive,
+                    ]}
+                    onPress={() => setMode("budget")}
+                    activeOpacity={0.8}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: mode === "budget" }}
+                  >
+                    <Text
+                      style={[
+                        styles.modeButtonText,
+                        mode === "budget" && styles.modeButtonTextActive,
+                      ]}
+                    >
+                      Budget planner
+                    </Text>
+                  </TouchableOpacity>
 
-              {mode === "budget" && (
-                <View style={styles.budgetCard}>
-                  <Text style={styles.budgetCardTitle}>
-                    Plan meals around your money
-                  </Text>
+                  <TouchableOpacity
+                    style={[
+                      styles.modeButton,
+                      mode === "chat" && styles.modeButtonActive,
+                    ]}
+                    onPress={() => setMode("chat")}
+                    activeOpacity={0.8}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: mode === "chat" }}
+                  >
+                    <Text
+                      style={[
+                        styles.modeButtonText,
+                        mode === "chat" && styles.modeButtonTextActive,
+                      ]}
+                    >
+                      Ask Kusina
+                    </Text>
+                  </TouchableOpacity>
+                </View>
 
-                  <Text style={styles.budgetCardDescription}>
-                    Kusina AI checks actual marketplace prices and available
-                    stock. It can also reduce measurable meat portions to find a
-                    more affordable option.
-                  </Text>
+                {/* MEAL SCHEDULE */}
 
-                  <Text style={styles.fieldLabel}>Available budget</Text>
+                <Text style={styles.fieldLabel}>Meal schedule</Text>
 
-                  <View style={styles.inputWrap}>
-                    <Text style={styles.inputPrefix}>₱</Text>
+                <View style={styles.mealTypeRow}>
+                  {MEAL_TYPES.map((item) => (
+                    <TouchableOpacity
+                      key={item}
+                      style={[
+                        styles.mealTypeChip,
+                        mealType === item && styles.mealTypeChipActive,
+                      ]}
+                      onPress={() => setMealType(item)}
+                      activeOpacity={0.8}
+                    >
+                      <Text
+                        style={[
+                          styles.mealTypeText,
+                          mealType === item && styles.mealTypeTextActive,
+                        ]}
+                      >
+                        {item}
+                      </Text>
+                    </TouchableOpacity>
+                  ))}
+                </View>
+
+                {/* BUDGET PLANNER FORM */}
+
+                {mode === "budget" && (
+                  <View style={styles.budgetCard}>
+                    <Text style={styles.budgetCardTitle}>
+                      Plan meals around your money
+                    </Text>
+
+                    <Text style={styles.budgetCardDescription}>
+                      Kusina AI checks actual marketplace prices and available
+                      stock. It can also reduce measurable meat portions to find
+                      a more affordable option.
+                    </Text>
+
+                    <Text style={styles.fieldLabel}>Available budget</Text>
+
+                    <View style={styles.inputWrap}>
+                      <Text style={styles.inputPrefix}>₱</Text>
+
+                      <TextInput
+                        style={styles.fieldInput}
+                        value={budget}
+                        onChangeText={setBudget}
+                        keyboardType="numeric"
+                        placeholder="300"
+                        placeholderTextColor={COLORS.textMuted}
+                      />
+                    </View>
+
+                    <Text style={styles.fieldLabel}>Number of diners</Text>
 
                     <TextInput
-                      style={styles.fieldInput}
-                      value={budget}
-                      onChangeText={setBudget}
-                      keyboardType="numeric"
-                      placeholder="300"
+                      style={styles.textInput}
+                      value={people}
+                      onChangeText={setPeople}
+                      keyboardType="number-pad"
+                      placeholder="2"
                       placeholderTextColor={COLORS.textMuted}
                     />
-                  </View>
 
-                  <Text style={styles.fieldLabel}>Number of diners</Text>
+                    <Text style={styles.fieldLabel}>Preferred meat</Text>
 
-                  <TextInput
-                    style={styles.textInput}
-                    value={people}
-                    onChangeText={setPeople}
-                    keyboardType="number-pad"
-                    placeholder="2"
-                    placeholderTextColor={COLORS.textMuted}
-                  />
+                    <View style={styles.meatRow}>
+                      {["Any", "Chicken", "Pork", "Beef", "Fish"].map(
+                        (item) => (
+                          <TouchableOpacity
+                            key={item}
+                            style={[
+                              styles.meatChip,
+                              meatPreference === item && styles.meatChipActive,
+                            ]}
+                            onPress={() => setMeatPreference(item)}
+                            activeOpacity={0.8}
+                          >
+                            <Text
+                              style={[
+                                styles.meatChipText,
+                                meatPreference === item &&
+                                  styles.meatChipTextActive,
+                              ]}
+                            >
+                              {item}
+                            </Text>
+                          </TouchableOpacity>
+                        ),
+                      )}
+                    </View>
 
-                  <Text style={styles.fieldLabel}>Preferred meat</Text>
-
-                  <View style={styles.meatRow}>
-                    {["Any", "Chicken", "Pork", "Beef", "Fish"].map((item) => (
-                      <TouchableOpacity
-                        key={item}
-                        style={[
-                          styles.meatChip,
-                          meatPreference === item && styles.meatChipActive,
-                        ]}
-                        onPress={() => setMeatPreference(item)}
-                        activeOpacity={0.8}
-                      >
-                        <Text
-                          style={[
-                            styles.meatChipText,
-                            meatPreference === item &&
-                              styles.meatChipTextActive,
-                          ]}
-                        >
-                          {item}
-                        </Text>
-                      </TouchableOpacity>
-                    ))}
-                  </View>
-
-                  <Text style={styles.fieldLabel}>
-                    Vegetables you want to use
-                  </Text>
-
-                  <TextInput
-                    style={styles.textInput}
-                    value={vegetables}
-                    onChangeText={setVegetables}
-                    placeholder="Example: cabbage, carrots, beans"
-                    placeholderTextColor={COLORS.textMuted}
-                  />
-
-                  <View style={styles.budgetHelper}>
-                    <Text style={styles.budgetHelperTitle}>
-                      Smaller meat portions
+                    <Text style={styles.fieldLabel}>
+                      Vegetables you want to use
                     </Text>
 
-                    <Text style={styles.budgetHelperText}>
-                      For example, a seller can list pork in 100g portions.
-                      Kusina AI can then calculate whether 200g, 300g, or
-                      another available amount fits your budget.
-                    </Text>
-                  </View>
-                </View>
-              )}
+                    <TextInput
+                      style={styles.textInput}
+                      value={vegetables}
+                      onChangeText={setVegetables}
+                      placeholder="Example: cabbage, carrots, beans"
+                      placeholderTextColor={COLORS.textMuted}
+                    />
 
-              {/* CHAT FORM */}
-
-              {mode === "chat" && (
-                <View style={styles.chatPromptCard}>
-                  <Text style={styles.fieldLabel}>Ask Kusina AI</Text>
-
-                  <TextInput
-                    style={[styles.textInput, styles.messageInput]}
-                    value={message}
-                    onChangeText={setMessage}
-                    placeholder="Example: What can I cook with pork and vegetables?"
-                    placeholderTextColor={COLORS.textMuted}
-                    multiline
-                    textAlignVertical="top"
-                  />
-                </View>
-              )}
-
-              {/* QUICK SUGGESTIONS */}
-
-              {mode === "suggest" && (
-                <View style={styles.quickPromptCard}>
-                  <Text style={styles.quickPromptTitle}>Quick suggestions</Text>
-
-                  <View style={styles.quickPromptRow}>
-                    <TouchableOpacity
-                      style={styles.quickPrompt}
-                      onPress={() => {
-                        setMealType("Breakfast");
-
-                        void handleAskKusina(
-                          "suggest",
-                          "Suggest breakfast meals.",
-                          "Breakfast",
-                        );
-                      }}
-                    >
-                      <Text style={styles.quickPromptText}>Breakfast</Text>
-                    </TouchableOpacity>
-
-                    <TouchableOpacity
-                      style={styles.quickPrompt}
-                      onPress={() => {
-                        setMealType("Lunch");
-
-                        void handleAskKusina(
-                          "suggest",
-                          "Suggest lunch meals.",
-                          "Lunch",
-                        );
-                      }}
-                    >
-                      <Text style={styles.quickPromptText}>Lunch</Text>
-                    </TouchableOpacity>
-
-                    <TouchableOpacity
-                      style={styles.quickPrompt}
-                      onPress={() => {
-                        setMealType("Dinner");
-
-                        void handleAskKusina(
-                          "suggest",
-                          "Suggest dinner meals.",
-                          "Dinner",
-                        );
-                      }}
-                    >
-                      <Text style={styles.quickPromptText}>Dinner</Text>
-                    </TouchableOpacity>
-                  </View>
-                </View>
-              )}
-
-              {/* GENERATE BUTTON */}
-
-              <TouchableOpacity
-                style={[
-                  styles.generateButton,
-                  loading && styles.generateButtonDisabled,
-                ]}
-                disabled={loading}
-                onPress={() =>
-                  handleAskKusina(mode, mode === "chat" ? message : "")
-                }
-                activeOpacity={0.85}
-              >
-                {loading ? (
-                  <ActivityIndicator color="#FFFFFF" />
-                ) : (
-                  <Text style={styles.generateButtonText}>
-                    {mode === "budget"
-                      ? "Plan Meals Within My Budget"
-                      : mode === "chat"
-                        ? "Ask Kusina AI"
-                        : "Suggest Meals"}
-                  </Text>
-                )}
-              </TouchableOpacity>
-
-              {/* LOADING */}
-
-              {loading && (
-                <View style={styles.loadingCard}>
-                  <ActivityIndicator size="small" color={COLORS.green} />
-
-                  <Text style={styles.loadingText}>
-                    Checking actual store prices, stock, and preparing your meal
-                    ideas...
-                  </Text>
-                </View>
-              )}
-
-              {/* RESPONSE */}
-
-              {response && (
-                <View style={styles.responseSection}>
-                  <Text style={styles.sectionHeading}>Kusina AI says</Text>
-
-                  <View style={styles.replyCard}>
-                    <Text style={styles.replyText}>{response.reply}</Text>
-
-                    <Text style={styles.inventoryText}>{inventoryMessage}</Text>
-                  </View>
-
-                  {!hasRecipes ? (
-                    <View style={styles.emptyResults}>
-                      <Text style={styles.emptyResultsTitle}>
-                        No meal suggestions yet
+                    <View style={styles.budgetHelper}>
+                      <Text style={styles.budgetHelperTitle}>
+                        Smaller meat portions
                       </Text>
 
-                      <Text style={styles.emptyResultsText}>
-                        Try another meal schedule or market area.
+                      <Text style={styles.budgetHelperText}>
+                        For example, a seller can list pork in 100g portions.
+                        Kusina AI can then calculate whether 200g, 300g, or
+                        another available amount fits your budget.
                       </Text>
                     </View>
-                  ) : (
-                    <>
-                      <Text style={styles.sectionHeading}>
-                        Recommended meals
-                      </Text>
+                  </View>
+                )}
 
-                      {response.recipes.map(renderRecipe)}
-                    </>
+                {/* CHAT FORM */}
+
+                {mode === "chat" && (
+                  <View style={styles.chatPromptCard}>
+                    <Text style={styles.fieldLabel}>Ask Kusina AI</Text>
+
+                    <TextInput
+                      style={[styles.textInput, styles.messageInput]}
+                      value={message}
+                      onChangeText={setMessage}
+                      placeholder="Example: What can I cook with pork and vegetables?"
+                      placeholderTextColor={COLORS.textMuted}
+                      multiline
+                      textAlignVertical="top"
+                    />
+                  </View>
+                )}
+
+                {/* QUICK SUGGESTIONS */}
+
+                {mode === "suggest" && (
+                  <View style={styles.quickPromptCard}>
+                    <Text style={styles.quickPromptTitle}>
+                      Quick suggestions
+                    </Text>
+
+                    <View style={styles.quickPromptRow}>
+                      <TouchableOpacity
+                        style={styles.quickPrompt}
+                        onPress={() => {
+                          setMealType("Breakfast");
+
+                          void handleAskKusina(
+                            "suggest",
+                            "Suggest breakfast meals.",
+                            "Breakfast",
+                          );
+                        }}
+                      >
+                        <Text style={styles.quickPromptText}>Breakfast</Text>
+                      </TouchableOpacity>
+
+                      <TouchableOpacity
+                        style={styles.quickPrompt}
+                        onPress={() => {
+                          setMealType("Lunch");
+
+                          void handleAskKusina(
+                            "suggest",
+                            "Suggest lunch meals.",
+                            "Lunch",
+                          );
+                        }}
+                      >
+                        <Text style={styles.quickPromptText}>Lunch</Text>
+                      </TouchableOpacity>
+
+                      <TouchableOpacity
+                        style={styles.quickPrompt}
+                        onPress={() => {
+                          setMealType("Dinner");
+
+                          void handleAskKusina(
+                            "suggest",
+                            "Suggest dinner meals.",
+                            "Dinner",
+                          );
+                        }}
+                      >
+                        <Text style={styles.quickPromptText}>Dinner</Text>
+                      </TouchableOpacity>
+                    </View>
+                  </View>
+                )}
+
+                {/* GENERATE BUTTON */}
+
+                <TouchableOpacity
+                  style={[
+                    styles.generateButton,
+                    loading && styles.generateButtonDisabled,
+                  ]}
+                  disabled={loading}
+                  onPress={() =>
+                    handleAskKusina(mode, mode === "chat" ? message : "")
+                  }
+                  activeOpacity={0.85}
+                >
+                  {loading ? (
+                    <ActivityIndicator color="#FFFFFF" />
+                  ) : (
+                    <Text style={styles.generateButtonText}>
+                      {mode === "budget"
+                        ? "Plan Meals Within My Budget"
+                        : mode === "chat"
+                          ? "Ask Kusina AI"
+                          : "Suggest Meals"}
+                    </Text>
                   )}
-                </View>
-              )}
-            </>
-          )}
-        </ScrollView>
-      </KeyboardAvoidingView>
+                </TouchableOpacity>
+
+                {/* LOADING */}
+
+                {loading && (
+                  <View style={styles.loadingCard}>
+                    <ActivityIndicator size="small" color={COLORS.green} />
+
+                    <Text style={styles.loadingText}>
+                      Checking actual store prices, stock, and preparing your
+                      meal ideas...
+                    </Text>
+                  </View>
+                )}
+
+                {/* RESPONSE */}
+
+                {response && (
+                  <View style={styles.responseSection}>
+                    <Text style={styles.sectionHeading}>Kusina AI says</Text>
+
+                    <View style={styles.replyCard}>
+                      <Text style={styles.replyText}>{response.reply}</Text>
+
+                      <Text style={styles.inventoryText}>
+                        {inventoryMessage}
+                      </Text>
+                    </View>
+
+                    {!hasRecipes ? (
+                      <View style={styles.emptyResults}>
+                        <Text style={styles.emptyResultsTitle}>
+                          No meal suggestions yet
+                        </Text>
+
+                        <Text style={styles.emptyResultsText}>
+                          Try another meal schedule or market area.
+                        </Text>
+                      </View>
+                    ) : (
+                      <>
+                        <Text style={styles.sectionHeading}>
+                          Recommended meals
+                        </Text>
+
+                        {response.recipes.map(renderRecipe)}
+                      </>
+                    )}
+                  </View>
+                )}
+              </>
+            )}
+          </ScrollView>
+        </KeyboardAvoidingView>
+      </View>
     </Modal>
   );
 }
@@ -1172,16 +1195,31 @@ export function KusinaAI({
 // ======================================================
 
 const styles = StyleSheet.create({
+  // The Modal owns its own native window. Explicit sizing prevents the
+  // content from collapsing to the top of the phone on Android.
+  modalRoot: {
+    flex: 1,
+    width: "100%",
+    height: "100%",
+    minHeight: 0,
+    backgroundColor: COLORS.background,
+  },
+
   screen: {
     flex: 1,
+    width: "100%",
+    height: "100%",
+    minHeight: 0,
     backgroundColor: COLORS.background,
   },
 
   header: {
     minHeight: 70,
+    flexShrink: 0,
     flexDirection: "row",
     alignItems: "center",
     paddingHorizontal: 16,
+    paddingVertical: 8,
     backgroundColor: COLORS.surface,
     borderBottomWidth: 1,
     borderBottomColor: COLORS.border,
@@ -1205,6 +1243,7 @@ const styles = StyleSheet.create({
 
   headerTitleWrap: {
     flex: 1,
+    minWidth: 0,
     marginLeft: 12,
   },
 
@@ -1239,11 +1278,16 @@ const styles = StyleSheet.create({
 
   scroll: {
     flex: 1,
+    minHeight: 0,
+    width: "100%",
   },
 
   content: {
-    padding: 16,
-    paddingBottom: 45,
+    flexGrow: 1,
+    width: "100%",
+    paddingHorizontal: 16,
+    paddingTop: 16,
+    paddingBottom: 48,
   },
 
   // SIGN IN
@@ -1287,8 +1331,8 @@ const styles = StyleSheet.create({
 
   welcomeTitle: {
     color: "#FFFFFF",
-    fontSize: 27,
-    lineHeight: 34,
+    fontSize: 25,
+    lineHeight: 32,
     fontWeight: "900",
     marginTop: 10,
   },
@@ -1329,13 +1373,15 @@ const styles = StyleSheet.create({
 
   modeRow: {
     flexDirection: "row",
+    alignItems: "stretch",
     gap: 7,
   },
 
   modeButton: {
     flex: 1,
-    minHeight: 47,
-    paddingHorizontal: 7,
+    minWidth: 0,
+    minHeight: 49,
+    paddingHorizontal: 5,
     borderRadius: 11,
     backgroundColor: COLORS.surface,
     borderWidth: 1,
@@ -1351,7 +1397,8 @@ const styles = StyleSheet.create({
 
   modeButtonText: {
     color: COLORS.textSecondary,
-    fontSize: 12,
+    fontSize: 11,
+    lineHeight: 15,
     fontWeight: "800",
     textAlign: "center",
   },
